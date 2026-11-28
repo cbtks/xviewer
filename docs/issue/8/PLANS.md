@@ -295,7 +295,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
     - `:59` の設定の項目に `markdown_line_numbers` (bool、既定 true。bool 以外は true) を足す。
 - 完了条件: 記載が実装と合っている。`grep -n "Python-Markdown" README.md CLAUDE.md requirements.txt xviewer` で何も出ない。
 
-### S10. PR の作成  [~] 実行中
+### S10. PR の作成  [x] 完了
 - 担当: メイン
 - 依存: S9
 - 作業:
@@ -308,7 +308,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - ⏸ 利用者確認: push と PR の作成の前に、コミットの一覧と PR の本文の案を示して承認を得る。
 - 完了条件: PR の URL を記録した。
 
-### S11. 後始末  [ ] 未着手
+### S11. 後始末  [~] 実行中
 - 担当: メイン
 - 依存: S10
 - 作業:
@@ -340,6 +340,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - 2026-11-28 S7: 利用者が Chrome で確認。行番号 (ライト / ダーク)、相対パスの画像 (#6)、meta refresh で移動しないこと (#7)、メニューで行番号を外せることのすべてに問題なし
 - 2026-11-28 S8: /code-review (medium) の指摘 4 件。(1)(2) 代わりの変換をなくしたことと README / requirements.txt / CLAUDE.md の記載のずれ → S9 で直す (変換をなくすのは利用者の指示どおり)。(3) have_markdown_it が find_spec だけで、壊れた導入を見逃す → import を試す形に直し、テストを追加。(4) 項目の先頭が生の HTML や空のとき番号が重なる恐れ → 試したところ重ならない (memo と同じ)。回帰テストを追加。make test 104 passed
 - 2026-11-28 S9: README / requirements.txt / CLAUDE.md の Markdown の記載を実装に合わせた (行番号、memo へ渡す、相対パスの基準、<meta / <base の扱い、markdown_line_numbers)。Python-Markdown の記載は残っていない
+- 2026-11-28 S10: PR #9 を作成した (https://github.com/cbtks/xviewer/pull/9)
 
 ## 改訂履歴
 
