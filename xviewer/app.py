@@ -17,11 +17,14 @@ import traceback
 from tkinter import messagebox, simpledialog, ttk
 
 from . import __version__, backends, gitrepo, opener
+from .appearance import (APPEARANCE_LABELS, APPEARANCES, normalize_appearance, palette, resolve_dark,
+                         system_prefers_dark)
 from .config import Config, Resource
 from .dialogs import ResourceDialog
 from .proc import BackendError, Interaction
 
 DUMMY = "\x1fdummy"
+APPEARANCE_POLL_MS = 2000  # 「システムに合わせる」のときに OS の明暗を見直す間隔
 KIND_LABEL = {"local": "ローカル", "ssh": "SSH"}
 
 
@@ -51,13 +54,78 @@ def _make_icon(master, kind: str) -> tk.PhotoImage:
         img.put("#ffffff", to=(5, 5, 11, 11))
         img.put("#d0582c", to=(7, 7, 9, 9))
     elif kind == "remote":
-        img.put("#3a6ea5", to=(1, 2, 15, 11))
+        img.put("#4a85c5", to=(1, 2, 15, 11))
         img.put("#cfe2f7", to=(2, 3, 14, 10))
-        img.put("#3a6ea5", to=(6, 11, 10, 13))
-        img.put("#3a6ea5", to=(3, 13, 13, 14))
+        img.put("#4a85c5", to=(6, 11, 10, 13))
+        img.put("#4a85c5", to=(3, 13, 13, 14))
     elif kind == "special":
         img.put("#999999", to=(3, 3, 13, 13))
     return img
+
+
+def apply_ttk_style(root, pal: dict):
+    """ttk と classic ウィジェットに配色を適用する。ライトもダークも clam (再配色できるテーマ) を使う。"""
+    style = ttk.Style(root)
+    if "clam" in style.theme_names():
+        style.theme_use("clam")
+    style.configure(".", background=pal["bar_bg"], foreground=pal["bar_fg"],
+                    bordercolor=pal["border"], troughcolor=pal["trough"],
+                    selectbackground=pal["sel_bg"], selectforeground=pal["fg"],
+                    insertcolor=pal["cursor"], fieldbackground=pal["entry_bg"])
+    for name in ("TFrame", "TLabel", "TPanedwindow", "TRadiobutton"):
+        style.configure(name, background=pal["bar_bg"])
+    style.configure("TLabel", foreground=pal["bar_fg"])
+    style.configure("TRadiobutton", foreground=pal["bar_fg"])
+    style.map("TRadiobutton", background=[("active", pal["bar_bg"])],
+              foreground=[("active", pal["bar_fg"])])
+    style.configure("Hint.TLabel", foreground=pal["hint_fg"])
+    style.configure("TEntry", fieldbackground=pal["entry_bg"], foreground=pal["fg"],
+                    insertcolor=pal["cursor"], bordercolor=pal["border"])
+    style.map("TEntry", fieldbackground=[("readonly", pal["entry_bg"]), ("disabled", pal["entry_bg"])],
+              foreground=[("readonly", pal["fg"]), ("disabled", pal["fg"])])
+    # padding は clam の既定 (5) のまま。memo の (14, 4) だと「追加」「↑」などの幅が広がる
+    style.configure("TButton", background=pal["tab_bg"], foreground=pal["bar_fg"],
+                    bordercolor=pal["border"], lightcolor=pal["tab_bg"], darkcolor=pal["tab_bg"],
+                    focuscolor=pal["cursor"], padding=5)
+    style.map("TButton", background=[("active", pal["close_hot_bg"]), ("pressed", pal["close_hot_bg"])],
+              foreground=[("active", pal["close_hot_fg"])],
+              bordercolor=[("focus", pal["cursor"])])
+    style.configure("Treeview", background=pal["bg"], fieldbackground=pal["bg"], foreground=pal["fg"],
+                    bordercolor=pal["border"], lightcolor=pal["bg"], darkcolor=pal["bg"])
+    style.map("Treeview", background=[("selected", pal["sel_bg"])], foreground=[("selected", pal["fg"])])
+    style.configure("Vertical.TScrollbar", background=pal["scroll"], troughcolor=pal["trough"],
+                    bordercolor=pal["trough"], lightcolor=pal["scroll"], darkcolor=pal["scroll"],
+                    arrowcolor=pal["bar_fg"], relief="flat")
+    style.map("Vertical.TScrollbar", background=[("active", pal["scroll_active"])],
+              lightcolor=[("active", pal["scroll_active"])], darkcolor=[("active", pal["scroll_active"])])
+    # Toplevel、simpledialog、Linux の messagebox などの classic ウィジェット
+    root.tk_setPalette(background=pal["bar_bg"], foreground=pal["bar_fg"],
+                       activeBackground=pal["close_hot_bg"], activeForeground=pal["close_hot_fg"],
+                       selectBackground=pal["sel_bg"], selectForeground=pal["fg"],
+                       highlightBackground=pal["bar_bg"], insertBackground=pal["cursor"])
+    return style
+
+
+def set_title_bar_dark(root, dark: bool) -> bool:
+    """Windows のタイトルバーを暗く / 明るくする (DWMWA_USE_IMMERSIVE_DARK_MODE)。
+
+    Windows 以外では何もしない。成功したら True。
+    """
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    try:
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        value = ctypes.c_int(1 if dark else 0)
+        # 20 は Windows 10 20H1 以降。それ以前の 1809〜1903 は 19
+        for attr in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value), 4) == 0:
+                return True
+    except (AttributeError, OSError):
+        pass
+    return False
 
 
 class App:
@@ -72,6 +140,14 @@ class App:
         self.cur_res: Resource | None = None
         self.cur_branch = ""
         self._branches_loaded: set[str] = set()
+        self.dark = False
+        self.palette = palette(False)
+        self.menus: list[tk.Menu] = []  # 配色を当て直すメニュー (メニューバー、各カスケード、右クリック)
+        self._status_error = False
+        # 外観の追従用。_q / _busy / _gen とは別にする (「読み込み中」の表示や表示の世代に影響させない)
+        self._appearance_q: queue.Queue = queue.Queue()
+        self._appearance_checking = False
+        self._appearance_job = None
 
         root.title("xviewer")
         root.geometry(cfg.geometry or "1000x650")
@@ -81,15 +157,19 @@ class App:
         self.var_hidden = tk.BooleanVar(value=cfg.show_hidden)
         self.var_status = tk.StringVar(value="準備完了")
         self.var_location = tk.StringVar(value="")
+        self.var_appearance = tk.StringVar(value=cfg.appearance)
 
         self._build_menu()
+        self._apply_dark(resolve_dark(cfg.appearance, system_prefers_dark()))
         self._build_body()
         self._populate_resources()
         self.root.after(50, self._poll)
+        self._appearance_job = self.root.after(APPEARANCE_POLL_MS, self._appearance_tick)
 
     # ================================================================ 画面
     def _build_menu(self):
         m = tk.Menu(self.root)
+        self.menus = [m]
         fm = tk.Menu(m, tearoff=False)
         fm.add_command(label="リソースを追加...", command=self.add_resource, accelerator="Ctrl+N")
         fm.add_command(label="リソースを編集...", command=self.edit_resource)
@@ -101,6 +181,12 @@ class App:
         vm = tk.Menu(m, tearoff=False)
         vm.add_command(label="再読み込み", command=self.refresh, accelerator="F5")
         vm.add_checkbutton(label="隠しファイルを表示", variable=self.var_hidden, command=self._toggle_hidden)
+        vm.add_separator()
+        am = tk.Menu(vm, tearoff=False)
+        for a in APPEARANCES:
+            am.add_radiobutton(label=APPEARANCE_LABELS[a], value=a, variable=self.var_appearance,
+                               command=self._on_appearance)
+        vm.add_cascade(label="外観", menu=am)
         m.add_cascade(label="表示", menu=vm)
 
         sm = tk.Menu(m, tearoff=False)
@@ -111,6 +197,7 @@ class App:
         hm.add_command(label="xviewer について", command=lambda: messagebox.showinfo(
             "xviewer", f"xviewer {__version__}\nローカル / SSH / git リポジトリのファイルビューア", parent=self.root))
         m.add_cascade(label="ヘルプ", menu=hm)
+        self.menus += [fm, vm, am, sm, hm]
         self.root.config(menu=m)
 
         self.root.bind_all("<Control-n>", lambda e: self.add_resource())
@@ -159,6 +246,8 @@ class App:
         self.file_menu = tk.Menu(self.root, tearoff=False)
         self.file_menu.add_command(label="開く", command=self._open_selected)
         self.file_menu.add_command(label="パスをコピー", command=self._copy_path)
+        self.menus.append(self.file_menu)
+        self._color_menus()
 
         status = ttk.Label(self.root, textvariable=self.var_status, anchor="w", relief="sunken", padding=(4, 1))
         status.pack(fill="x", side="bottom")
@@ -171,6 +260,70 @@ class App:
             self.paned.sashpos(0, pos)
         except tk.TclError:
             pass
+
+    # ================================================================ 外観
+    def _on_appearance(self):
+        self.set_appearance(self.var_appearance.get())
+
+    def set_appearance(self, value):
+        """外観 (system / light / dark) を切り替えて保存する。"""
+        self.cfg.appearance = normalize_appearance(value)
+        self.var_appearance.set(self.cfg.appearance)
+        self._apply_dark(resolve_dark(self.cfg.appearance, system_prefers_dark()))
+        self._schedule_save()
+
+    def _color_menus(self):
+        """メニューに配色を当てる。Windows のネイティブのメニューは Tk から変えられないので対象外。"""
+        if sys.platform == "win32":
+            return
+        pal = self.palette
+        for m in self.menus:
+            m.configure(bg=pal["bar_bg"], fg=pal["bar_fg"],
+                        activebackground=pal["sel_bg"], activeforeground=pal["fg"])
+
+    def _apply_dark(self, dark: bool):
+        self.dark = bool(dark)
+        self.palette = pal = palette(self.dark)
+        self.root.configure(bg=pal["bar_bg"])
+        apply_ttk_style(self.root, pal)
+        self._color_menus()
+        set_title_bar_dark(self.root, self.dark)
+        if self._status_error and hasattr(self, "status_label"):
+            self.status_label.configure(foreground=pal["error_fg"])
+
+    def _appearance_tick(self):
+        """2 秒ごと。「システムに合わせる」のとき、OS の明暗を別スレッドで調べる (gsettings などは遅れうるため)。"""
+        self._appearance_job = None
+        try:
+            if self.cfg.appearance == "system" and not self._appearance_checking:
+                self._appearance_checking = True
+                q = self._appearance_q
+
+                def work():
+                    q.put(system_prefers_dark())  # Tk には触らない。結果はキューで返す
+
+                threading.Thread(target=work, daemon=True).start()
+            self._drain_appearance()
+            self._appearance_job = self.root.after(APPEARANCE_POLL_MS if not self._appearance_checking else 100,
+                                                   self._appearance_tick)
+        except tk.TclError:
+            pass  # 終了後
+
+    def _drain_appearance(self):
+        try:
+            value = self._appearance_q.get_nowait()
+        except queue.Empty:
+            return
+        self._appearance_checking = False
+        self._on_system_dark(value)
+
+    def _on_system_dark(self, value):
+        """判定結果 (True / False / None) を受け取る。Tk のスレッドで呼ぶ。"""
+        if self.cfg.appearance != "system":
+            return  # 判定中に利用者が選び直した
+        dark = resolve_dark("system", value)
+        if dark != self.dark:
+            self._apply_dark(dark)
 
     # ================================================================ 非同期
     def _async(self, func, ok, err=None, gen: int | None = None):
@@ -268,7 +421,8 @@ class App:
 
     def _status(self, msg: str, error: bool = False):
         self.var_status.set(msg)
-        self.status_label.configure(foreground="#b00020" if error else "")
+        self._status_error = error
+        self.status_label.configure(foreground=self.palette["error_fg"] if error else "")
 
     def _show_error(self, msg: str):
         self._status(msg.splitlines()[0] if msg else "エラー", error=True)
@@ -367,6 +521,7 @@ class App:
 
     def add_resource(self):
         dlg = ResourceDialog(self.root)
+        set_title_bar_dark(dlg, self.dark)
         self.root.wait_window(dlg)
         if dlg.result:
             self.cfg.add(dlg.result)
@@ -378,6 +533,7 @@ class App:
         if not res:
             return
         dlg = ResourceDialog(self.root, res)
+        set_title_bar_dark(dlg, self.dark)
         self.root.wait_window(dlg)
         if dlg.result:
             changed = (dlg.result.type, dlg.result.path, dlg.result.host, dlg.result.port, dlg.result.url) != (
@@ -665,6 +821,9 @@ class App:
             pass
         if self._save_job:
             self.root.after_cancel(self._save_job)
+        if self._appearance_job:
+            self.root.after_cancel(self._appearance_job)
+            self._appearance_job = None
         self._save_now()
         if "xviewer.sshconn" in sys.modules:
             sys.modules["xviewer.sshconn"].close_all()
@@ -705,6 +864,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = Config().load()
     root = tk.Tk(className=WM_CLASS)
     set_icon(root)
-    App(root, cfg)
+    app = App(root, cfg)
+    # ウィンドウを表示した後でないとタイトルバーの設定が効かない場合に備える
+    root.after_idle(lambda: set_title_bar_dark(root, app.dark))
     root.mainloop()
     return 0

@@ -213,7 +213,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
   - `save()`: `"appearance": self.appearance` を書く。
 - 完了条件: `python3 -m pytest -q tests/test_config.py` が PASS (既存のテストを壊さない)
 
-### S4. 画面への適用 (app.py / dialogs.py)  [~] 実行中
+### S4. 画面への適用 (app.py / dialogs.py)  [x] 完了
 - 担当: general-purpose
 - 依存: S2, S3
 - 対象: `xviewer/app.py`、`xviewer/dialogs.py`
@@ -275,7 +275,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
   - `make check` が通る
   - `python3 -m pytest -q tests/test_gui.py` が PASS (既存のテストを壊さない)
 
-### S5. テストの追加  [ ] 未着手
+### S5. テストの追加  [~] 実行中
 - 担当: general-purpose
 - 依存: S4
 - 対象: 新規 `tests/test_appearance.py`、`tests/test_config.py`、`tests/test_gui.py`
@@ -389,6 +389,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - 2026-11-28 S1: main (7f51e9e) から feature/issue1-dark-mode を作成し、PLANS.md をコミット
 - 2026-11-28 S2: xviewer/appearance.py を追加。配色 15 キーは memo (origin/windows の tkui/theme.py) とスクリプトで突き合わせて一致。この環境の system_prefers_dark() は True
 - 2026-11-28 S3: config.py に appearance を追加 (load で normalize_appearance)。tests/test_config.py 7 passed
+- 2026-11-28 S4: app.py に apply_ttk_style / set_title_bar_dark / 外観メニュー / 追従 (専用キュー _appearance_q。_q は取り出すたびに _busy を減らすため流用しない) を追加。dialogs.py の補足ラベルを Hint.TLabel に。TButton の padding は clam 既定の 5 (「追加」の幅 51→56px)。remote アイコンの青を #4a85c5 に明るく。ResourceDialog は __init__ で wait_visibility するので withdraw した root では自動確認できない。make test 41 passed
 
 ## 改訂履歴
 
