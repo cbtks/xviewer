@@ -212,7 +212,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
   - `make check` が通る。
   - `python3 -m pytest -q tests/test_gui.py` が通る。
 
-### S4. テストの追加  [ ] 未着手
+### S4. テストの追加  [x] 完了
 - 担当: general-purpose
 - 依存: S3
 - 対象: `tests/test_opener.py`、`tests/test_config.py`、`tests/test_gui.py`
@@ -240,13 +240,13 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
     - `invoke` で切り替えると `cfg.markdown_html` が変わり、`_schedule_save` が呼ばれる。
 - 完了条件: `python3 -m pytest -q tests/test_opener.py tests/test_config.py tests/test_gui.py` が通る。
 
-### S5. テスト全件  [ ] 未着手
+### S5. テスト全件  [x] 完了
 - 担当: メイン
 - 依存: S4
 - 作業: `make check && make test`
 - 完了条件: 全件が通る。
 
-### S6. 手動確認  [ ] 未着手
+### S6. 手動確認  [~] 実行中
 - 担当: メイン (確認は利用者)
 - 依存: S5
 - 作業:
@@ -326,6 +326,8 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
 - 2026-11-29 S1: ブランチ feature/issue11-html-mode を作り、計画をコミットした
 - 2026-11-29 S2: config に markdown_html と normalize_markdown_html を、opener に html_mode を足した。text は HTML を文字にし CSP と置き換えも当てる (A2)、raw は CSP・nonce・置き換えなし。既存の 140 件は通る
 - 2026-11-29 S3: 「表示」→「Markdown の HTML タグ」のサブメニュー (memo と同じ 3 つのラベル) を足し、self.menus に入れた。開くときに Tk のスレッドで値を取り出して渡す。make test 140 passed
+- 2026-11-29 S4: 3 つの扱い (raw はタグがそのまま・CSP と nonce なし、text は文字になり CSP あり)、既定と不明な値、行番号、Mermaid の script の位置、不正な nonce、javascript: のリンク、open_file からの受け渡し、設定、メニューのテストを追加した
+- 2026-11-29 S5: make check と make test が通った (185 passed)
 
 ## 改訂履歴
 

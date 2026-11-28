@@ -271,6 +271,31 @@ def test_markdown_line_numbers_menu(root, monkeypatch):
     app.quit()
 
 
+def test_markdown_html_menu(root, monkeypatch):
+    app, _ = _make_app(root, monkeypatch, "system")
+    saved = []
+    monkeypatch.setattr(app, "_schedule_save", lambda: saved.append(1))
+    bar = root.nametowidget(root.cget("menu"))
+    top = {bar.entrycget(i, "label"): i for i in range(bar.index("end") + 1)
+           if bar.type(i) == "cascade"}
+    view = root.nametowidget(bar.entrycget(top["表示"], "menu"))
+    sub = [i for i in range(view.index("end") + 1)
+           if view.type(i) == "cascade" and view.entrycget(i, "label") == "Markdown の HTML タグ"]
+    assert len(sub) == 1
+    menu = root.nametowidget(view.entrycget(sub[0], "menu"))
+    idx = {menu.entrycget(i, "label"): i for i in range(menu.index("end") + 1)
+           if menu.type(i) == "radiobutton"}
+    assert list(idx) == ["テキスト表示", "安全なタグのみHTML表示", "全てのタグをHTML表示(危険)"]
+    assert app.cfg.markdown_html == "safe" and app.var_md_html.get() == "safe"
+    menu.invoke(idx["全てのタグをHTML表示(危険)"])
+    assert app.cfg.markdown_html == "raw" and saved == [1]
+    menu.invoke(idx["テキスト表示"])
+    assert app.cfg.markdown_html == "text" and saved == [1, 1]
+    menu.invoke(idx["安全なタグのみHTML表示"])
+    assert app.cfg.markdown_html == "safe" and saved == [1, 1, 1]
+    app.quit()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外の動作")
 def test_title_bar_dark_noop_off_windows(root):
     from xviewer.app import set_title_bar_dark
