@@ -208,7 +208,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
     - `_open_item()` では、Tk のスレッドで `md_ln = self.cfg.markdown_line_numbers` を取り出し、`opener.open_file(..., md_line_numbers=md_ln)` に渡す。
 - 完了条件: `make check` が通る。
 
-### S5. テストの追加と修正  [ ] 未着手
+### S5. テストの追加と修正  [x] 完了
 - 担当: general-purpose
 - 依存: S4
 - 対象: `tests/test_opener.py`、`tests/test_config.py`、`tests/test_gui.py`
@@ -248,7 +248,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
     - チェックを切り替えると `cfg.markdown_line_numbers` が変わること。
 - 完了条件: `python3 -m pytest -q tests/test_opener.py tests/test_config.py tests/test_gui.py` がすべて通る。
 
-### S6. テスト全件  [ ] 未着手
+### S6. テスト全件  [x] 完了
 - 担当: メイン
 - 依存: S5
 - 作業: `make check && make test` を実行する。
@@ -335,6 +335,8 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - 2026-11-28 S2: head を charset → base → CSP の順にし、frame-ancestors を削除、<meta / <base の < を &lt; にした。test_markdown_blocks_active_content は並びの期待が古く落ちる (S5 で直す)
 - 2026-11-28 S3: memo の行番号の処理を opener.py に移し (Mermaid の分岐は除く)、代わりの変換を削除、markdown-it-py が無いときは memo へ渡すようにした。12 件の入力で memo と番号の付け方が一致。f-string の式の中のバックスラッシュ (Python 3.12 以降でしか書けない) を変数に出して 3.10 でも動くようにした
 - 2026-11-28 S4: 設定 markdown_line_numbers (bool 以外は True) と「表示」→「Markdown に行番号を付ける」を足し、開くときに Tk のスレッドで値を取り出して渡すようにした
+- 2026-11-28 S5: #6 / #7 / #8 のテストを追加し、test_markdown_blocks_active_content を直した。memo の行番号のテストは Mermaid と html_mode のものを除いて移した (引用の先頭のコメント、_number_code が番号を入れられないときのテストも移した)
+- 2026-11-28 S6: make check と make test が通った (100 passed)
 
 ## 改訂履歴
 

@@ -1,5 +1,8 @@
+import re
 import sys
 from pathlib import Path
+
+import pytest
 
 from xviewer import opener
 
@@ -23,6 +26,7 @@ def test_is_markdown():
 
 
 def test_markdown_to_html():
+    pytest.importorskip("markdown_it")
     doc = opener.markdown_to_html("# 見出し\n\n| a | b |\n|---|---|\n| 1 | 2 |\n", "t.md", Path("/tmp/x"))
     assert "<h1>見出し</h1>" in doc
     assert "<base href=\"file:///tmp/x/\">" in doc
@@ -30,6 +34,7 @@ def test_markdown_to_html():
 
 
 def test_open_markdown(monkeypatch, tmp_path, isolated_dirs):
+    pytest.importorskip("markdown_it")
     opened = []
     monkeypatch.setattr(opener.webbrowser, "open", lambda url: opened.append(url) or True)
     md = tmp_path / "r.md"
@@ -60,14 +65,326 @@ def test_binary_goes_to_associated_app(monkeypatch, tmp_path):
     assert called == [p]
 
 
+def _head(doc):
+    return doc[doc.index("<head>"):doc.index("</head>")]
+
+
+def _body(doc):
+    return doc[doc.index("<body"):doc.index("</body>")]
+
+
 def test_markdown_blocks_active_content():
+    pytest.importorskip("markdown_it")
     src = ('<script>alert(1)</script>\n\n<meta http-equiv="refresh" content="0;url=http://evil">\n\n'
            '<BASE href="http://evil/">\n\n<img src="a.png">\n')
-    doc = opener.markdown_to_html(src, "t.md")
-    head = doc.split("</head>")[0]
-    # CSP は head の最初の要素で、スクリプトを禁じる
-    assert head.index("Content-Security-Policy") < head.index("charset")
+    doc = opener.markdown_to_html(src, "t.md", Path("/tmp/x"))
+    head = _head(doc)
+    # head の並びは charset < base < CSP < title
+    pos = [head.index(k) for k in ('<meta charset="utf-8">', "<base ", "Content-Security-Policy", "<title>")]
+    assert pos == sorted(pos) and len(set(pos)) == 4
     assert "default-src 'none'" in head and "script-src" not in head
-    body = doc.split("<body>")[1]
-    assert "refresh" not in body and "evil/" not in body
+    assert "base-uri 'none'" in head and "frame-ancestors" not in head
+    body = _body(doc)
+    assert not re.search(r"<(meta|base)", body, re.I)
+    assert "&lt;meta" in body and "&lt;BASE" in body
     assert '<img src="a.png">' in body  # 普通の HTML は残す
+
+
+def test_markdown_no_base_without_base_dir():
+    pytest.importorskip("markdown_it")
+    doc = opener.markdown_to_html("x", "t.md")
+    assert "<base" not in _head(doc)
+
+
+@pytest.mark.parametrize("tag", [
+    '<meta http-equiv="refresh" content="0;url=https://example.com/">',
+    '<META HTTP-EQUIV="refresh" content="0;url=https://example.com/">',
+    '<meta\nhttp-equiv="refresh"\ncontent="0;url=https://example.com/">',
+    '<meta   http-equiv = "refresh" content="0" />',
+    # タグを取り除く方式だと、前後がつながって新しい <meta> ができる
+    '<div>\n<me<meta>ta http-equiv="refresh" content="0;url=https://example.com/">',
+    # 閉じていない <meta (文書の最後)
+    '<div>\n<meta http-equiv="refresh" content="0;url=https://example.com/"',
+    '<meta/http-equiv="refresh" content="0;url=https://example.com/">',
+    '<base href="https://example.com/">',
+    '<BASE/href="https://example.com/">',
+])
+def test_markdown_neutralizes_meta_and_base(tag):
+    pytest.importorskip("markdown_it")
+    doc = opener.markdown_to_html("a\n\n%s\n\nb\n" % tag.rstrip("\n"), "t.md")
+    body = _body(doc)
+    assert not re.search(r"<(meta|base)", body, re.I)
+    assert re.search(r"&lt;(meta|base)", body, re.I)
+    # head の meta は残る
+    assert '<meta charset="utf-8">' in _head(doc)
+    assert "Content-Security-Policy" in _head(doc)
+
+
+def test_markdown_keeps_similar_tags():
+    pytest.importorskip("markdown_it")
+    body = _body(opener.markdown_to_html("<metadata>x</metadata>\n\n<basefont>\n", "t.md"))
+    assert "<metadata>" in body and "<basefont>" in body
+    assert "&lt;metadata" not in body and "&lt;basefont" not in body
+
+
+# --- 行番号 (#8) ---
+
+def ln(n):
+    return '<span class="xv-ln">%d </span>' % n
+
+
+def numbers(out):
+    return [int(n) for n in re.findall(r'<span class="xv-ln">(\d+) </span>', out)]
+
+
+def render(text, **kw):
+    """行番号付きの body 全体。"""
+    return _body(opener.markdown_to_html(text, "t.md", line_numbers=True, **kw))
+
+
+def nums(text):
+    return numbers(render(text))
+
+
+LN_SAMPLE = (
+    "\n"                                    # 1
+    "# 見出し\n"                            # 2
+    "\n"                                    # 3
+    "段落 1 行目\n"                         # 4
+    "段落 2 行目\n"                         # 5
+    "\n"                                    # 6
+    "\n"                                    # 7
+    "\n"                                    # 8
+    "後の段落\n"                            # 9
+    "\n"                                    # 10
+    "- 項目 A\n"                            # 11
+    "  - 入れ子 A-1\n"                      # 12
+    "    - 3 段目\n"                        # 13
+    "- 項目 B\n"                            # 14
+    "\n"                                    # 15
+    "> 引用 1\n"                            # 16
+    ">\n"                                   # 17
+    "> > 入れ子の引用\n"                    # 18
+    "\n"                                    # 19
+    "| a | b |\n"                           # 20
+    "|---|---|\n"                           # 21
+    "| 1 | 2 |\n"                           # 22
+    "\n"                                    # 23
+    "---\n"                                 # 24
+    "\n"                                    # 25
+    '<div class="raw">x</div>\n'            # 26
+    "\n"                                    # 27
+    "最後\n"                                # 28
+)
+
+
+def test_line_numbers_off_is_unchanged():
+    pytest.importorskip("markdown_it")
+    for t in ("# T\n\n|a|b|\n|-|-|\n|1|2|\n\n~~x~~\n", LN_SAMPLE, "```python\nx = '<a>'\n```\n\n    y\n"):
+        a = opener.markdown_to_html(t, "t.md")
+        b = opener.markdown_to_html(t, "t.md", line_numbers=False)
+        assert a == b
+        assert "xv-ln" not in a
+        assert "<body>\n" in a
+        assert "xv-ln" not in opener.markdown_to_html_body(t)
+
+
+def test_line_numbers_positions():
+    pytest.importorskip("markdown_it")
+    out = render(LN_SAMPLE)
+    # 見出しと段落は要素の中の先頭
+    assert "<h1>%s見出し</h1>" % ln(2) in out
+    assert "<p>%s段落 1 行目\n段落 2 行目</p>" % ln(4) in out
+    assert "<p>%s後の段落</p>" % ln(9) in out
+    # リスト (入れ子) と引用 (入れ子) の中
+    assert "<li>%s項目 A" % ln(11) in out
+    assert "<li>%s入れ子 A-1" % ln(12) in out
+    assert "<li>%s3 段目" % ln(13) in out
+    assert "<li>%s項目 B" % ln(14) in out
+    assert "<p>%s引用 1</p>" % ln(16) in out
+    assert "<p>%s入れ子の引用</p>" % ln(18) in out
+    # 表、区切り線、生の HTML は div の直下
+    assert '<div class="xv-ln-block">%s<table>' % ln(20) in out
+    assert '<div class="xv-ln-block">%s<hr />' % ln(24) in out
+    assert '<div class="xv-ln-block">%s</div>\n<div class="raw">x</div>' % ln(26) in out
+    assert "<p>%s最後</p>" % ln(28) in out
+    # 先頭の空行や連続する空行があってもずれない。番号はこれだけ
+    assert numbers(out) == [2, 4, 9, 11, 12, 13, 14, 16, 18, 20, 24, 26, 28]
+
+
+def test_line_numbers_body_class_css_and_blocks():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html("# a\n\nb\n", "t.md", line_numbers=True)
+    assert '<body class="xv-ln-on">' in out
+    assert out.count('<div class="xv-ln-block">') == 2
+    assert opener.LN_CSS in out
+    assert opener.LN_CSS not in opener.markdown_to_html("x", "t.md")
+    css = out[out.index("<style>"):out.index("</style>")]
+    assert ".xv-ln {" in css and "body.xv-ln-on" in css and "@media print" in css
+
+
+def test_line_numbers_no_duplicate():
+    pytest.importorskip("markdown_it")
+    out = render(LN_SAMPLE)
+    n = numbers(out)
+    assert len(n) == len(set(n))
+    # リストと引用: 中の最初の要素と同じ番号なので div の直下には出さない
+    assert '<div class="xv-ln-block"><ul>' in out
+    assert '<div class="xv-ln-block"><blockquote>' in out
+
+
+def test_line_numbers_loose_list():
+    pytest.importorskip("markdown_it")
+    out = render("1. 一\n2. 二\n\n   二の段落\n3. 三\n")
+    assert "<li>\n<p>%s一</p>" % ln(1) in out
+    assert "<li>\n<p>%s二</p>" % ln(2) in out
+    assert "<p>二の段落</p>" in out
+    assert "<li>\n<p>%s三</p>" % ln(5) in out
+    assert numbers(out) == [1, 2, 5]
+
+
+def test_line_numbers_fence_code():
+    pytest.importorskip("markdown_it")
+    text = "前\n\n```python\nif a < b:\n    s = \"x\" + 'y' & z\n\n    return\n```\n"
+    out = render(text)
+    assert ('<div class="xv-ln-block"><pre><code class="language-python">'
+            '%sif a &lt; b:\n'
+            '%s    s = &quot;x&quot; + \'y\' &amp; z\n'
+            '%s\n'
+            '%s    return\n'
+            '</code></pre>\n</div>' % (ln(4), ln(5), ln(6), ln(7))) in out
+    # ``` の行 (3 行目と 8 行目) には番号を付けず、空の行も出さない
+    assert numbers(out) == [1, 4, 5, 6, 7]
+    assert '<code class="language-python">\n' not in out
+
+
+def test_line_numbers_fence_matches_default_escaping():
+    pytest.importorskip("markdown_it")
+    text = "```js extra\nx = '<&>\"'\ny\n```\n"
+    plain = opener.markdown_to_html(text, "t.md")
+    numbered = opener.markdown_to_html(text, "t.md", line_numbers=True)
+    code = re.search(r"<pre><code.*?</pre>", plain, re.S).group(0)
+    assert code.startswith('<pre><code class="language-js">')
+    # 番号を取り除くと、番号なしの描画と同じ
+    got = re.search(r"<pre><code.*?</pre>", numbered, re.S).group(0)
+    assert re.sub(r'<span class="xv-ln">\d+ </span>', "", got) == code
+    assert numbers(got) == [2, 3]
+
+
+def test_line_numbers_fence_without_lang_and_empty():
+    pytest.importorskip("markdown_it")
+    out = render("```\na\n```\n\n```\n```\n")
+    assert "<pre><code>%sa\n</code></pre>" % ln(2) in out
+    assert "<pre><code></code></pre>" in out
+    assert numbers(out) == [2]
+
+
+def test_line_numbers_indented_code():
+    pytest.importorskip("markdown_it")
+    out = render("段落\n\n    x = 1\n    y = 2\n\n    z <\n")
+    assert ('<div class="xv-ln-block"><pre><code>%sx = 1\n%sy = 2\n%s\n%sz &lt;\n'
+            '</code></pre>\n</div>' % (ln(3), ln(4), ln(5), ln(6))) in out
+    assert numbers(out) == [1, 3, 4, 5, 6]
+
+
+def test_line_numbers_code_in_list():
+    pytest.importorskip("markdown_it")
+    out = render("- 項目\n\n  ```\n  a\n  ```\n")
+    assert "<pre><code>%sa\n</code></pre>" % ln(4) in out
+    assert numbers(out) == [1, 4]
+
+
+def test_line_numbers_html_block_not_wrapped():
+    pytest.importorskip("markdown_it")
+    # 開きタグだけの生の HTML を div で包むと、<details> が div の終わりで閉じられる
+    out = render("<details>\n<summary>S</summary>\n\nhello\n\n</details>\n")
+    assert ('<div class="xv-ln-block">%s</div>\n<details>\n<summary>S</summary>\n'
+            '<div class="xv-ln-block"><p>%shello</p>\n</div>\n</details>\n'
+            % (ln(1), ln(4))) in out
+    # 閉じタグだけのブロックには番号を付けない
+    assert numbers(out) == [1, 4]
+
+
+def test_line_numbers_html_comment_has_no_number():
+    pytest.importorskip("markdown_it")
+    out = render("<!-- note -->\n\ntext\n")
+    assert "<!-- note -->" in out
+    assert numbers(out) == [3]
+
+
+def test_line_numbers_list_item_with_empty_first_line():
+    pytest.importorskip("markdown_it")
+    out = render("-\n  foo\n- bar\n")
+    assert "<li>%sfoo</li>" % ln(2) in out
+    assert "<li>%sbar</li>" % ln(3) in out
+    assert nums("-\n  foo\n") == [2]
+
+
+def test_line_numbers_heading_in_blockquote_and_list():
+    pytest.importorskip("markdown_it")
+    out = render("> para\n>\n> # H\n")
+    assert "<p>%spara</p>" % ln(1) in out
+    assert "<h1>%sH</h1>" % ln(3) in out
+    assert nums("> # H\n") == [1]
+    out = render("- # h\n")
+    assert "<h1>%sh</h1>" % ln(1) in out
+    assert numbers(out) == [1]
+
+
+def test_line_numbers_fence_at_container_start():
+    pytest.importorskip("markdown_it")
+    assert nums("> ```\n> a\n> ```\n") == [2]
+    assert nums("- ```\n  x\n  ```\n") == [2]
+
+
+@pytest.mark.parametrize("text", ["- - a\n  - b\n", "1. - a\n", "- > a\n"])
+def test_line_numbers_nested_container_in_list_item_no_duplicate(text):
+    pytest.importorskip("markdown_it")
+    n = nums(text)
+    assert n[0] == 1 and len(n) == len(set(n))
+
+
+def test_line_numbers_blockquote_starting_with_table():
+    pytest.importorskip("markdown_it")
+    assert nums("> | a |\n> |---|\n> | b |\n") == [1]
+
+
+def test_line_numbers_ignores_user_span():
+    pytest.importorskip("markdown_it")
+    # 文書の中の同じ形の span で、ブロックの番号が消えない
+    out = render("a\n\n" + '<p><span class="xv-ln">3 </span>x</p>\n')
+    assert ('<div class="xv-ln-block">%s</div>\n<p><span class="xv-ln">3 </span>x</p>'
+            % ln(3)) in out
+
+
+def test_line_numbers_blockquote_starting_with_comment():
+    pytest.importorskip("markdown_it")
+    assert nums("> <!-- c -->\n> a\n") == [2]
+
+
+def test_line_numbers_fence_not_numbered_keeps_block_number(monkeypatch):
+    # コードに番号を入れられなかったとき (既定の描画が変わったときなど) は、div の番号を残す
+    pytest.importorskip("markdown_it")
+    monkeypatch.setattr(opener, "_number_code", lambda out, content, first: out)
+    assert nums("    x\n") == [1]
+
+
+def test_line_numbers_body_only():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html_body("# a\n\nb\n", line_numbers=True)
+    assert "<h1>%sa</h1>" % ln(1) in out
+    assert numbers(out) == [1, 3]
+
+
+def test_open_markdown_without_markdown_it_goes_to_memo(monkeypatch, tmp_path):
+    monkeypatch.setattr(opener, "have_markdown_it", lambda: False)
+    opened, spawned = [], []
+    monkeypatch.setattr(opener.webbrowser, "open", lambda url: opened.append(url) or True)
+    monkeypatch.setattr(opener, "_spawn", lambda cmd: spawned.append(cmd))
+    monkeypatch.setattr(opener.shutil, "which", lambda c: "/usr/bin/" + c)
+    md = tmp_path / "r.md"
+    md.write_text("hi", encoding="utf-8")
+    how = opener.open_file(md, memo_command="memo")
+    assert "markdown-it-py" in how and how.startswith("memo")
+    assert spawned == [["memo", str(md)]]
+    assert opened == []
