@@ -292,7 +292,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
     - 「守ること」に 1 行足す。内容は、Markdown の HTML で実行してよい script は、xviewer が head に置く nonce 付きのものだけであること。
 - 完了条件: 記載が実装と合っている。
 
-### S9. PR の作成  [~] 実行中
+### S9. PR の作成  [x] 完了
 - 担当: メイン
 - 依存: S8
 - 作業:
@@ -304,7 +304,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 - ⏸ 利用者確認: push と PR の作成の前に、コミットの一覧と PR の本文の案を示して承認を得る。
 - 完了条件: PR の URL を記録した。
 
-### S10. 後始末  [ ] 未着手
+### S10. 後始末  [~] 実行中
 - 担当: メイン
 - 依存: S9
 - 作業:
@@ -333,6 +333,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 - 2026-11-29 S6: 利用者が Chrome で確認。ローカル / CDN で図が描かれる、配色がブラウザの明暗に合う、文書の <script> が動かない、行番号は図の左に 1 つだけ。読めない src のときは、普段の Chrome では拡張機能 (Local Markdown Viewer) が独自に図にした。シークレット ウィンドウと headless Chrome では原文が出ることを確認 (xviewer の不具合ではない)
 - 2026-11-29 S7: /code-review (medium) の指摘 3 件。(1) mermaid.js を読めないとき初期化が ReferenceError になる → `if (window.mermaid)` で囲んだ。(2) data_dir() と mermaid.min.js の置き場所がドキュメントに無い → S8 で書く。(3) _default_mermaid_src の別名が import 時に束ねられ、差し替えが効かない → 呼ぶときに mermaid_src() を引く関数にした。テストを 2 件追加。make test 140 passed
 - 2026-11-29 S8: README に Mermaid の図、mermaid.js の場所と読み込み順、オフライン用の curl の例、配色、拡張機能の注意、データの場所を書き、CLAUDE.md の構成・テスト・守ることを直した
+- 2026-11-29 S9: PR #12 を作成した (https://github.com/cbtks/xviewer/pull/12)
 
 ## 改訂履歴
 
