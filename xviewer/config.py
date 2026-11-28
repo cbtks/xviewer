@@ -20,6 +20,8 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .appearance import normalize_appearance
+
 RESOURCE_TYPES = ("local", "ssh", "git")
 
 
@@ -93,6 +95,8 @@ class Config:
         self.memo_command = "memo"
         self.geometry = ""
         self.sash = 0
+        # 外観: system (OS に合わせる) / light / dark
+        self.appearance = "system"
 
     # ---- 読み書き ----
     def load(self) -> "Config":
@@ -114,6 +118,7 @@ class Config:
         self.show_hidden = bool(data.get("show_hidden", False))
         self.memo_command = str(data.get("memo_command") or "memo")
         self.geometry = str(data.get("geometry") or "")
+        self.appearance = normalize_appearance(data.get("appearance"))
         try:
             self.sash = int(data.get("sash") or 0)
         except (TypeError, ValueError):
@@ -129,6 +134,7 @@ class Config:
             "memo_command": self.memo_command,
             "geometry": self.geometry,
             "sash": self.sash,
+            "appearance": self.appearance,
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # 書きかけで壊れないよう一時ファイルへ書いてから置き換える

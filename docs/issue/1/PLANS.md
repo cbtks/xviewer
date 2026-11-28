@@ -169,7 +169,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
   - `docs/issue/1/PLANS.md` をコミットする (メッセージ: `ダークモード対応の計画を追加 (#1)`)
 - 完了条件: `git status` がクリーンで、`feature/issue1-dark-mode` にいる
 
-### S2. 判定処理と配色の定義 (tkinter 非依存)  [ ] 未着手
+### S2. 判定処理と配色の定義 (tkinter 非依存)  [x] 完了
 - 担当: general-purpose
 - 依存: S1
 - 対象: 新規 `xviewer/appearance.py`
@@ -203,7 +203,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
   - `grep -n tkinter xviewer/appearance.py` が何も出さない
   - `make check` が通る
 
-### S3. 設定 `appearance` の追加  [ ] 未着手
+### S3. 設定 `appearance` の追加  [x] 完了
 - 担当: general-purpose
 - 依存: S2
 - 対象: `xviewer/config.py`
@@ -213,7 +213,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
   - `save()`: `"appearance": self.appearance` を書く。
 - 完了条件: `python3 -m pytest -q tests/test_config.py` が PASS (既存のテストを壊さない)
 
-### S4. 画面への適用 (app.py / dialogs.py)  [ ] 未着手
+### S4. 画面への適用 (app.py / dialogs.py)  [~] 実行中
 - 担当: general-purpose
 - 依存: S2, S3
 - 対象: `xviewer/app.py`、`xviewer/dialogs.py`
@@ -387,6 +387,8 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-28 S1: main (7f51e9e) から feature/issue1-dark-mode を作成し、PLANS.md をコミット
+- 2026-11-28 S2: xviewer/appearance.py を追加。配色 15 キーは memo (origin/windows の tkui/theme.py) とスクリプトで突き合わせて一致。この環境の system_prefers_dark() は True
+- 2026-11-28 S3: config.py に appearance を追加 (load で normalize_appearance)。tests/test_config.py 7 passed
 
 ## 改訂履歴
 
