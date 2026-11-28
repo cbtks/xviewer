@@ -256,3 +256,25 @@ def test_title_bar_dark_noop_off_windows(root):
     from xviewer.app import set_title_bar_dark
 
     assert set_title_bar_dark(root, True) is False
+
+
+def test_menu_colors():
+    """ダークでもメニューの印 (selectcolor) が見え、Windows では OS の色のままにする。"""
+    from xviewer.app import WINDOWS_MENU_COLORS, menu_colors
+    from xviewer.appearance import DARK
+
+    c = menu_colors(DARK, windows=False)
+    assert c["bg"] == DARK["bar_bg"] and c["selectcolor"] == DARK["bar_fg"]
+    assert menu_colors(DARK, windows=True) == WINDOWS_MENU_COLORS
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外の動作")
+def test_menu_indicator_visible_in_dark(root, monkeypatch):
+    from xviewer.appearance import DARK, LIGHT
+
+    app, _ = _make_app(root, monkeypatch, "dark")
+    for m in app.menus:
+        assert str(m.cget("selectcolor")) == DARK["bar_fg"]
+    app.set_appearance("light")
+    assert all(str(m.cget("selectcolor")) == LIGHT["bar_fg"] for m in app.menus)
+    app.quit()

@@ -106,6 +106,26 @@ def apply_ttk_style(root, pal: dict):
     return style
 
 
+# Windows のメニューの色 (OS の配色)。tk_setPalette で塗られたプルダウンを元に戻すのに使う
+WINDOWS_MENU_COLORS = {"bg": "SystemMenu", "fg": "SystemMenuText",
+                       "activebackground": "SystemHighlight", "activeforeground": "SystemHighlightText",
+                       "selectcolor": "SystemMenuText"}
+
+
+def menu_colors(pal: dict, windows: bool) -> dict:
+    """メニュー (tk.Menu) に当てる色。
+
+    Windows のメニュー バーは OS が描くので配色を変えられない。プルダウンだけ暗くすると
+    ちぐはぐになるので、memo と同じく OS の色のままにする。
+    それ以外では配色に合わせる。selectcolor はラジオボタン・チェックボタンの印の色
+    (既定の黒のままだとダークで見えない)。
+    """
+    if windows:
+        return dict(WINDOWS_MENU_COLORS)
+    return {"bg": pal["bar_bg"], "fg": pal["bar_fg"], "activebackground": pal["sel_bg"],
+            "activeforeground": pal["fg"], "selectcolor": pal["bar_fg"]}
+
+
 def set_title_bar_dark(root, dark: bool) -> bool:
     """Windows のタイトルバーを暗く / 明るくする (DWMWA_USE_IMMERSIVE_DARK_MODE)。
 
@@ -273,13 +293,10 @@ class App:
         self._schedule_save()
 
     def _color_menus(self):
-        """メニューに配色を当てる。Windows のネイティブのメニューは Tk から変えられないので対象外。"""
-        if sys.platform == "win32":
-            return
-        pal = self.palette
+        """メニューに配色を当てる。"""
+        colors = menu_colors(self.palette, sys.platform == "win32")
         for m in self.menus:
-            m.configure(bg=pal["bar_bg"], fg=pal["bar_fg"],
-                        activebackground=pal["sel_bg"], activeforeground=pal["fg"])
+            m.configure(**colors)
 
     def _apply_dark(self, dark: bool):
         self.dark = bool(dark)

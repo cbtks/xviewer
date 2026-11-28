@@ -392,6 +392,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - 2026-11-28 S4: app.py に apply_ttk_style / set_title_bar_dark / 外観メニュー / 追従 (専用キュー _appearance_q。_q は取り出すたびに _busy を減らすため流用しない) を追加。dialogs.py の補足ラベルを Hint.TLabel に。TButton の padding は clam 既定の 5 (「追加」の幅 51→56px)。remote アイコンの青を #4a85c5 に明るく。ResourceDialog は __init__ で wait_visibility するので withdraw した root では自動確認できない。make test 41 passed
 - 2026-11-28 S5: tests/test_appearance.py (9 件) を追加、test_config.py に 1 件、test_gui.py に 5 件を追加。GUI テストは xviewer.app.system_prefers_dark を差し替え
 - 2026-11-28 S6: make check 通過、make test 56 passed (スキップなし)
+- 2026-11-28 S7: 利用者の確認で 2 点の指摘 → S4 の範囲で修正。(1) ダークで外観メニューのラジオボタンの印が黒く見づらい → メニューに selectcolor=bar_fg を当てる。(2) Windows でプルダウンが黒い (memo は白) → tk_setPalette が塗ったメニューを Windows では OS の色 (SystemMenu など) に戻す (menu_colors())。追従と Windows のタイトルバーは OK。テスト 2 件追加、make test 58 passed
 
 ## 改訂履歴
 
