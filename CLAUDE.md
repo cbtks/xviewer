@@ -32,7 +32,9 @@ xviewer/sshconn.py   tkinter 非依存。paramiko / SFTP の ParamikoView、接�
 xviewer/gitrepo.py   tkinter 非依存。URL の判定、ls-remote でのブランチ一覧、bare clone、ls-tree / cat-file
 xviewer/opener.py    tkinter 非依存。テキスト判定、Markdown → HTML、memo、関連付けアプリ
 xviewer/proc.py      外部コマンドの実行 (run)、BackendError、Interaction
+xviewer/icons/       アイコン (PNG / SVG)。tools/make_icon.py で生成する
 xviewer.pyw          Windows でダブルクリック起動するランチャー
+tools/make_icon.py   アイコンの生成 (標準ライブラリのみ)
 tests/               pytest
 ```
 
@@ -47,6 +49,7 @@ tests/               pytest
 - git は作業ツリーを作らない。キャッシュに `--bare --filter=blob:none` の clone を置く。ブランチの fetch はプロセスごとに 1 回で、F5 (`refresh`) で取り直す。
 - リモートのファイルはキャッシュ (`cache_dir()/files/...`) に元の名前で取り寄せてから開く。閲覧用で、書き戻しはしない。
 - 外部の Python パッケージは任意にとどめる。無いときの代わり (paramiko → ssh コマンド、markdown-it-py → Python-Markdown → `<pre>`) を残す。必須にするなら `README.md` と `requirements.txt` を揃える。
+- `Tk(className="xviewer")` で WM_CLASS を固定している。`make install` が入れる `.desktop` の `StartupWMClass=Xviewer` と対応していて、ドックへのピン止めに要る。変えるときは両方を揃える。
 - 画面の文言、エラーメッセージ、コメント、ドキュメントは日本語。
 
 ## 設定ファイル

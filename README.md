@@ -26,6 +26,11 @@ make run                    # 同じ (PYTHON=... で Python を指定できる)
 
 Windows では `xviewer.pyw` をダブルクリックしても起動できます (コンソール窓は出ません)。
 `make install` で `~/.local/bin/xviewer` を作れます (sudo 不要、`PREFIX` で導入先を変更可)。
+同時にアプリ一覧用の `~/.local/share/applications/xviewer.desktop` とアイコンも入るので、
+アプリ一覧から起動し、ドックのアイコンを右クリックして「お気に入りに追加」でピン止めできます
+(一覧に出ないときはログインし直してください)。`make uninstall` でまとめて削除します。
+
+アイコンは `tools/make_icon.py` で作っています (`xviewer/icons/` に書き出す)。
 
 ## 使い方
 

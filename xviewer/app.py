@@ -8,6 +8,7 @@ ssh / git の処理は時間がかかるので別スレッドで実行し、結�
 
 from __future__ import annotations
 
+import os
 import queue
 import sys
 import threading
@@ -670,6 +671,29 @@ class App:
         self.root.destroy()
 
 
+# ドックやタスクバーがウィンドウと .desktop ファイルを結び付けるためのクラス名。
+# WM_CLASS は ("xviewer", "Xviewer") になる。
+WM_CLASS = "xviewer"
+ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
+
+
+def set_icon(root: tk.Tk) -> bool:
+    """ウィンドウのアイコンを設定する。画像が無い・読めないときは何もせず False を返す。"""
+    images = []
+    for size in (256, 64, 48, 32, 16):
+        path = os.path.join(ICON_DIR, f"xviewer-{size}.png")
+        if os.path.isfile(path):
+            try:
+                images.append(tk.PhotoImage(master=root, file=path))
+            except tk.TclError:
+                pass
+    if not images:
+        return False
+    root.iconphoto(True, *images)
+    root._xviewer_icons = images  # PhotoImage が回収されないように持っておく
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in ("-h", "--help"):
@@ -679,7 +703,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"xviewer {__version__}")
         return 0
     cfg = Config().load()
-    root = tk.Tk()
+    root = tk.Tk(className=WM_CLASS)
+    set_icon(root)
     App(root, cfg)
     root.mainloop()
     return 0

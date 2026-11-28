@@ -153,3 +153,21 @@ def test_git_refresh_result_dropped_after_switch(root, tmp_path, monkeypatch):
     assert _pump(root, lambda: app._busy == 0)
     root.update()
     assert app.cur_res is loc and app.file_tree.exists("f:here.txt")
+
+
+def test_wm_class_and_icon():
+    """ドックが .desktop (StartupWMClass=Xviewer) と結び付けられるクラス名とアイコン。"""
+    from xviewer import app
+
+    if sys.platform != "win32" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        pytest.skip("表示環境がありません")
+    try:
+        r = tk.Tk(className=app.WM_CLASS)
+    except tk.TclError as e:
+        pytest.skip(f"Tk を起動できません: {e}")
+    try:
+        r.withdraw()
+        assert r.winfo_class() == "Xviewer"
+        assert app.set_icon(r)
+    finally:
+        r.destroy()
