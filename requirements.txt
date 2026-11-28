@@ -1,0 +1,3 @@
+# どちらも任意。無くても動くが、入れると機能が増える。
+paramiko>=3.0          # SSH: パスワード認証・接続の使い回し。無ければ OpenSSH の ssh コマンドを使う
+markdown-it-py>=3.0    # Markdown → HTML。無ければ Python-Markdown、それも無ければ整形なしで表示

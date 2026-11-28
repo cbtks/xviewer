@@ -1,0 +1,90 @@
+# xviewer
+
+ローカル ディレクトリ、リモート ディレクトリ (SSH)、git リポジトリ (GitHub / GitLab ほか、https / ssh) を
+ひとつの一覧で管理し、ツリーで中身を見るためのビューアです。Python + tkinter で書かれ、Windows と Linux で動きます。
+
+## 必要なもの
+
+| もの | 用途 | 必須か |
+|---|---|---|
+| Python 3.10 以降 (tkinter 入り) | 本体 | 必須 (Linux では `python3-tk` が要ることがある) |
+| git コマンド | git リポジトリの参照 | git を使うなら必須 (Windows は Git for Windows) |
+| paramiko | SSH (パスワード認証、接続の使い回し) | 任意。無ければ OpenSSH の `ssh` コマンドを使う (鍵認証のみ) |
+| markdown-it-py | Markdown → HTML 変換 | 任意。無ければ Python-Markdown、それも無ければ整形なし |
+| memo | テキスト ファイルを開くエディタ | 任意。無ければ Windows はメモ帳、Linux は関連付けられたアプリ |
+
+```sh
+pip install -r requirements.txt
+```
+
+## 起動
+
+```sh
+python3 -m xviewer          # Linux / Windows
+make run                    # 同じ (PYTHON=... で Python を指定できる)
+```
+
+Windows では `xviewer.pyw` をダブルクリックしても起動できます (コンソール窓は出ません)。
+`make install` で `~/.local/bin/xviewer` を作れます (sudo 不要、`PREFIX` で導入先を変更可)。
+
+## 使い方
+
+- 左の一覧の「追加」でリソースを登録します。
+  - ローカル: フォルダを指定
+  - SSH: 接続先 (`user@host` や `~/.ssh/config` の Host 名)、ポート、フォルダ (空ならホーム)
+  - git: URL (`https://github.com/owner/repo.git`、`git@gitlab.com:group/repo.git` など)
+- ローカル / SSH のリソースを選ぶと、右にフォルダのツリーが出ます。
+- git リポジトリを選ぶとブランチの一覧が出ます。ブランチを選ぶと右にツリーが出ます。
+- ファイルはダブルクリック (または Enter) で開きます。
+  - Markdown (`.md` など): HTML に変換してブラウザで開く
+  - その他のテキスト: `memo` に渡す (設定 → 「テキストを開くコマンド」で変更可。`{file}` がファイルのパスに置き換わる)
+  - テキスト以外: 拡張子に関連付けられたアプリで開く (Windows は `os.startfile`、Linux は `xdg-open`)
+- 最後に選んでいたフォルダ (git はブランチも) をリソースごとに記憶し、次に選んだときにそこまで開きます。
+- F5 で再読み込み (git は最新を取得し直す)。「表示」メニューで隠しファイルの表示を切り替えられます。
+
+SSH や git のファイルは手元のキャッシュに取り寄せてから開きます。開いた先で編集しても元には反映されません (閲覧用)。
+
+## SSH について
+
+- paramiko がある場合: ssh-agent → 鍵ファイル (`~/.ssh/config` の IdentityFile を含む) → パスワードの順に試します。
+  パスワードが要るときはダイアログで尋ねます (メモリ上にだけ保持)。
+  未登録のホスト鍵は指紋を表示して確認し、了承すると xviewer 専用の `known_hosts` に記録します。
+  `~/.ssh/known_hosts` も参照します (こちらには書き込みません)。
+- `ProxyJump` を使う接続先、paramiko が無い場合、環境変数 `XVIEWER_SSH=openssh` を設定した場合は
+  `ssh` コマンドを使います。このときはパスワードを入力できないので、鍵認証で繋がる必要があります。
+- リモートは POSIX の環境 (Linux など) を想定しています。
+
+## git について
+
+キャッシュに作業ツリーなしの clone (`git clone --bare --filter=blob:none`) を作り、ファイルの中身は開いたものだけ取り寄せます。
+認証は git に任せます (ssh は鍵 / ssh-agent、https は credential helper。Windows は Git Credential Manager)。
+GUI から呼ぶため、端末でのパスワード入力は無効にしています。
+
+## 設定とキャッシュの場所
+
+| | Linux | Windows |
+|---|---|---|
+| 設定 (`config.json`, `known_hosts`) | `~/.config/xviewer/` | `%APPDATA%\xviewer\` |
+| キャッシュ (git clone、取り寄せたファイル、HTML) | `~/.cache/xviewer/` | `%LOCALAPPDATA%\xviewer\cache\` |
+
+環境変数 `XVIEWER_DIR` を設定すると、両方ともその下になります (テスト用)。キャッシュは消しても構いません。
+
+## 開発
+
+```sh
+make test      # pytest (GUI テストはウィンドウを隠して実行。表示環境が無ければスキップ)
+make check     # 構文確認
+```
+
+構成:
+
+```
+xviewer/app.py       メインウィンドウ (リソース一覧、ファイル ツリー、非同期実行)
+xviewer/dialogs.py   リソースの追加・編集ダイアログ
+xviewer/config.py    設定の読み書き (リソース、リソースごとの最後の位置)
+xviewer/backends.py  ローカル / SSH (ssh コマンド) / git の読み出し (共通の list_dir / fetch)
+xviewer/sshconn.py   SSH (paramiko / SFTP)
+xviewer/gitrepo.py   git (URL の判定、ブランチ一覧、bare clone、ls-tree / cat-file)
+xviewer/opener.py    ファイルを開く (Markdown → HTML、memo、関連付けアプリ)
+xviewer/proc.py      外部コマンドの実行
+```

@@ -1,0 +1,65 @@
+import pytest
+
+from xviewer.config import Config, Resource, config_dir
+
+
+def test_dir_from_env(isolated_dirs):
+    assert config_dir() == isolated_dirs
+
+
+def test_roundtrip(isolated_dirs):
+    cfg = Config()
+    a = Resource(type="local", name="home", path="/tmp")
+    b = Resource(type="ssh", host="user@example", port="2222", path="~/work")
+    g = Resource(type="git", url="https://github.com/owner/repo.git")
+    for r in (a, b, g):
+        cfg.add(r)
+    cfg.location(a.id).path = "x/y"
+    cfg.location(g.id).branch = "main"
+    cfg.show_hidden = True
+    cfg.memo_command = "memo --new {file}"
+    cfg.save()
+
+    cfg2 = Config().load()
+    assert [r.id for r in cfg2.resources] == [a.id, b.id, g.id]
+    assert cfg2.get(b.id).port == "2222"
+    assert cfg2.locations[a.id].path == "x/y"
+    assert cfg2.locations[g.id].branch == "main"
+    assert cfg2.show_hidden is True
+    assert cfg2.memo_command == "memo --new {file}"
+
+
+def test_remove_drops_location():
+    cfg = Config()
+    r = Resource(type="local", path="/tmp")
+    cfg.add(r)
+    cfg.location(r.id).path = "a"
+    cfg.remove(r.id)
+    assert r.id not in cfg.locations and cfg.resources == []
+
+
+def test_move():
+    cfg = Config()
+    rs = [Resource(type="local", path=f"/{i}") for i in range(3)]
+    for r in rs:
+        cfg.add(r)
+    cfg.move(rs[2].id, -1)
+    assert [r.path for r in cfg.resources] == ["/0", "/2", "/1"]
+    cfg.move(rs[0].id, -5)
+    assert cfg.resources[0].path == "/0"
+
+
+def test_broken_file_is_ignored(isolated_dirs):
+    isolated_dirs.mkdir(parents=True)
+    (isolated_dirs / "config.json").write_text("{broken", encoding="utf-8")
+    assert Config().load().resources == []
+
+
+def test_unknown_type_rejected():
+    with pytest.raises(ValueError):
+        Resource.from_dict({"type": "ftp"})
+
+
+def test_display_name():
+    assert Resource(type="ssh", host="h", path="").display_name() == "h:~"
+    assert Resource(type="local", name="N", path="/p").display_name() == "N"
