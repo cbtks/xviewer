@@ -58,3 +58,16 @@ def test_binary_goes_to_associated_app(monkeypatch, tmp_path):
     p.write_bytes(b"%PDF")
     opener.open_file(p)
     assert called == [p]
+
+
+def test_markdown_blocks_active_content():
+    src = ('<script>alert(1)</script>\n\n<meta http-equiv="refresh" content="0;url=http://evil">\n\n'
+           '<BASE href="http://evil/">\n\n<img src="a.png">\n')
+    doc = opener.markdown_to_html(src, "t.md")
+    head = doc.split("</head>")[0]
+    # CSP は head の最初の要素で、スクリプトを禁じる
+    assert head.index("Content-Security-Policy") < head.index("charset")
+    assert "default-src 'none'" in head and "script-src" not in head
+    body = doc.split("<body>")[1]
+    assert "refresh" not in body and "evil/" not in body
+    assert '<img src="a.png">' in body  # 普通の HTML は残す

@@ -97,3 +97,52 @@ def test_accept_host_key(isolated_dirs):
     sshconn.accept_host_key(e.hostname, k)
     hk = paramiko.HostKeys(str(sshconn.known_hosts_path()))
     assert hk.lookup("[h]:2200")
+
+
+def test_connect_failure_after_auth_closes_everything(monkeypatch, isolated_dirs):
+    """open_sftp が失敗しても、SSH 接続と ProxyCommand を閉じる。"""
+    closed = []
+
+    class FakeClient:
+        def load_system_host_keys(self):
+            pass
+
+        def load_host_keys(self, p):
+            pass
+
+        def set_missing_host_key_policy(self, p):
+            pass
+
+        def connect(self, *a, **kw):
+            assert kw["sock"] is proxy
+
+        def open_sftp(self):
+            raise paramiko.SSHException("subsystem request failed")
+
+        def close(self):
+            closed.append("client")
+
+    class FakeProxy:
+        def __init__(self, cmd):
+            pass
+
+        def close(self):
+            closed.append("proxy")
+
+    proxy = None
+
+    def make_proxy(cmd):
+        nonlocal proxy
+        proxy = FakeProxy(cmd)
+        return proxy
+
+    monkeypatch.setattr(sshconn.paramiko, "SSHClient", FakeClient)
+    monkeypatch.setattr(sshconn.paramiko, "ProxyCommand", make_proxy)
+    monkeypatch.setattr(sshconn, "resolve", lambda res: {
+        "hostname": "h", "user": "u", "port": 22, "identityfile": [], "proxycommand": "nc h 22",
+        "proxyjump": None, "alias": "h"})
+    conn = sshconn._Conn()
+    with pytest.raises(BackendError, match="接続できません"):
+        sshconn._connect(Resource(type="ssh", host="h"), conn)
+    assert sorted(closed) == ["client", "proxy"]
+    assert conn.client is None and conn.sftp is None

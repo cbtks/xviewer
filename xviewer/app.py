@@ -197,20 +197,33 @@ class App:
     def _poll(self):
         try:
             while True:
-                cb, value, gen, success, retry = self._q.get_nowait()
+                try:
+                    cb, value, gen, success, retry = self._q.get_nowait()
+                except queue.Empty:
+                    break
                 self._busy -= 1
                 self._update_busy()
                 if gen is not None and gen != self._gen:
                     continue
-                if retry:
-                    self._interact(value, retry)
-                elif cb:
-                    cb(value)
-                elif not success:
-                    self._show_error(value)
-        except queue.Empty:
-            pass
-        self.root.after(50, self._poll)
+                # 1 つのコールバックの失敗で、以降の結果の受け取りを止めない
+                try:
+                    if retry:
+                        self._interact(value, retry)
+                    elif cb:
+                        cb(value)
+                    elif not success:
+                        self._show_error(value)
+                except Exception as e:
+                    traceback.print_exc()
+                    try:
+                        self._show_error(f"内部エラー: {type(e).__name__}: {e}")
+                    except Exception:
+                        traceback.print_exc()
+        finally:
+            try:
+                self.root.after(50, self._poll)
+            except tk.TclError:
+                pass  # 終了後
 
     def _interact(self, exc: Interaction, retry):
         """パスワード入力やホスト鍵の確認を利用者に尋ね、了承されたら処理をやり直す。"""
@@ -609,8 +622,9 @@ class App:
         if res.type == "git":
             gitrepo.Repo(res.url).invalidate()
             view = backends.make_view(res, branch)
+            # 取得中に別のリソースへ切り替えたら、結果を捨てて表示を戻さない
             self._async(lambda: view.repo.ensure_branch(branch, refresh=True),
-                        lambda _: self.show_view(res, branch, restore_path=folder))
+                        lambda _: self.show_view(res, branch, restore_path=folder), gen=self._gen)
         else:
             self.show_view(res, branch, restore_path=folder)
 

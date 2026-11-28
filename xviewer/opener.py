@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import html
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -133,13 +134,29 @@ def markdown_to_html_body(text: str) -> str:
     return f"<pre>{html.escape(text)}</pre>"
 
 
+# 他人のリポジトリやリモートの Markdown を file:// のページとして開くので、埋め込まれた HTML の
+# スクリプト・iframe・object・外部への通信・フォーム送信を CSP で禁じる。画像と埋め込みの style だけ許す。
+CSP = ("default-src 'none'; img-src * data: file:; style-src 'unsafe-inline'; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+# CSP では止められない <meta http-equiv="refresh"> と、相対リンクの基準を変える <base> は取り除く
+_ACTIVE_TAGS = re.compile(r"<\s*(?:meta|base)\b[^>]*>", re.IGNORECASE)
+
+
+def sanitize_body(body: str) -> str:
+    return _ACTIVE_TAGS.sub("", body)
+
+
 def markdown_to_html(text: str, title: str, base_dir: Path | None = None) -> str:
     base = f'<base href="{html.escape(base_dir.as_uri().rstrip("/") + "/")}">' if base_dir else ""
+    # CSP は head の先頭に置く (それより前の要素には効かないため)
     return (
-        "<!doctype html>\n<html><head><meta charset=\"utf-8\">"
+        "<!doctype html>\n<html><head>"
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+        '<meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html.escape(title)}</title>{base}<style>{CSS}</style></head>\n"
-        f"<body>\n{markdown_to_html_body(text)}\n</body></html>\n"
+        f"<body>\n{sanitize_body(markdown_to_html_body(text))}\n</body></html>\n"
     )
 
 

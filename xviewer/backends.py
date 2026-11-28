@@ -14,6 +14,7 @@ import hashlib
 import os
 import posixpath
 import shlex
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,8 +42,9 @@ def join(rel: str, name: str) -> str:
 
 
 def check_rel(rel: str) -> str:
-    """相対パスを検査して正規化する。ルートの外を指すものは拒否する。"""
-    rel = rel.replace("\\", "/").strip("/")
+    """相対パスを検査して正規化する。ルートの外を指すものは拒否する。
+    区切りは "/" だけ。"\\" は Linux / SSH / git ではファイル名に使える文字なので変換しない。"""
+    rel = rel.strip("/")
     parts = [p for p in rel.split("/") if p not in ("", ".")]
     if any(p == ".." for p in parts):
         raise BackendError(f"不正なパスです: {rel}")
@@ -73,6 +75,9 @@ class LocalView:
 
     def _abs(self, rel: str) -> Path:
         rel = check_rel(rel)
+        if sys.platform == "win32" and any(c in rel for c in "\\:"):
+            # Windows では "\\" や "C:" が区切りやドライブとして解釈され、ルートの外を指しうる
+            raise BackendError(f"不正なパスです: {rel}")
         return self.root.joinpath(*rel.split("/")) if rel else self.root
 
     def list_dir(self, rel: str) -> list[Entry]:

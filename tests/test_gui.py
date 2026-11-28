@@ -105,3 +105,51 @@ def test_git_branches_then_tree(root, tmp_path):
         assert _pump(root2, lambda: app2.file_tree.selection() == ("d:src",), timeout=15)
     finally:
         root2.destroy()
+
+
+def test_failing_callback_does_not_stop_polling(root, monkeypatch):
+    from xviewer import app as appmod
+    from xviewer.app import App
+
+    errors = []
+    monkeypatch.setattr(appmod.messagebox, "showerror", lambda *a, **kw: errors.append(a))
+    app = App(root, Config())
+
+    def boom(_):
+        raise RuntimeError("callback failed")
+
+    got = []
+    app._async(lambda: 1, boom)
+    assert _pump(root, lambda: errors)
+    app._async(lambda: 2, got.append)
+    assert _pump(root, lambda: got == [2])
+    assert app._busy == 0
+
+
+def test_git_refresh_result_dropped_after_switch(root, tmp_path, monkeypatch):
+    """F5 で git を取り直している間に別のリソースへ移ったら、表示を git に戻さない。"""
+    import threading
+
+    from xviewer import gitrepo
+    from xviewer.app import App
+
+    local = tmp_path / "loc"
+    local.mkdir()
+    (local / "here.txt").write_text("x")
+    cfg = Config()
+    g = Resource(type="git", url="file:///nonexistent")
+    loc = Resource(type="local", path=str(local))
+    cfg.add(g)
+    cfg.add(loc)
+    app = App(root, cfg)
+
+    release = threading.Event()
+    monkeypatch.setattr(gitrepo.Repo, "ensure_branch", lambda self, b, refresh=False: release.wait(5))
+    app.cur_res, app.cur_branch = g, "main"  # git のブランチを表示中とみなす
+    app.refresh()
+    app.show_view(loc)
+    assert _pump(root, lambda: app.file_tree.exists("f:here.txt"))
+    release.set()
+    assert _pump(root, lambda: app._busy == 0)
+    root.update()
+    assert app.cur_res is loc and app.file_tree.exists("f:here.txt")

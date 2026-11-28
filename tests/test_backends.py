@@ -7,7 +7,8 @@ from xviewer.proc import BackendError
 
 def test_check_rel():
     assert backends.check_rel("/a//b/./c/") == "a/b/c"
-    assert backends.check_rel("a\\b") == "a/b"
+    # "\\" はファイル名に使える文字なので区切りとして扱わない
+    assert backends.check_rel("a\\b.txt") == "a\\b.txt"
     with pytest.raises(BackendError):
         backends.check_rel("a/../../etc")
 
@@ -53,3 +54,20 @@ def test_ssh_fetch(monkeypatch):
     v = backends.SSHView(Resource(type="ssh", host="h", path="/x"))
     p = v.fetch("d/f.txt")
     assert p.read_bytes() == b"data" and p.name == "f.txt" and p.parent.name == "d"
+
+
+def test_git_style_backslash_name_roundtrip(monkeypatch):
+    """名前に \\ を含むファイルを、そのままの名前で取り寄せる。"""
+    seen = []
+    monkeypatch.setattr(backends, "run", lambda cmd, **kw: seen.append(cmd[-1]) or b"x")
+    v = backends.SSHView(Resource(type="ssh", host="h", path="/x"))
+    v.fetch("d/a\\b.txt")
+    assert seen == ["cat -- '/x/d/a\\b.txt'"]
+
+
+def test_local_rejects_windows_separators(monkeypatch, tmp_path):
+    monkeypatch.setattr(backends.sys, "platform", "win32")
+    v = backends.LocalView(Resource(type="local", path=str(tmp_path)))
+    for bad in ("..\\..\\x", "C:x", "a\\b"):
+        with pytest.raises(BackendError):
+            v.list_dir(bad)

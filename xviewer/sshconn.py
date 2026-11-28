@@ -163,26 +163,43 @@ def _connect(res: Resource, conn: _Conn) -> None:
         client.load_host_keys(str(known_hosts_path()))
     client.set_missing_host_key_policy(_AskPolicy())
     password = _passwords.get(res.id)
-    sock = paramiko.ProxyCommand(info["proxycommand"]) if info["proxycommand"] else None
+    target = f"{info['user']}@{info['hostname']}:{info['port']}"
+    sock = None
     try:
+        if info["proxycommand"]:
+            sock = paramiko.ProxyCommand(info["proxycommand"])
         client.connect(
             info["hostname"], port=info["port"], username=info["user"], password=password,
             key_filename=info["identityfile"] or None, allow_agent=True, look_for_keys=True,
             timeout=15, banner_timeout=15, auth_timeout=20, sock=sock,
         )
-    except paramiko.AuthenticationException:
-        client.close()
-        _passwords.pop(res.id, None)
-        raise NeedPassword(res, info["user"], info["hostname"], retry=password is not None) from None
-    except Interaction:
-        client.close()
+        sftp = client.open_sftp()
+        try:
+            home = sftp.normalize(".")
+        except BaseException:
+            sftp.close()
+            raise
+    except BaseException as e:
+        # どこで失敗しても、接続と ProxyCommand のプロセスを残さない
+        _close_quietly(client, sock)
+        if isinstance(e, paramiko.AuthenticationException):
+            _passwords.pop(res.id, None)
+            raise NeedPassword(res, info["user"], info["hostname"], retry=password is not None) from None
+        if isinstance(e, (paramiko.SSHException, OSError, EOFError)):
+            raise BackendError(f"{target} に接続できません: {_describe(e)}") from None
         raise
-    except (paramiko.SSHException, OSError) as e:
-        client.close()
-        raise BackendError(f"{info['user']}@{info['hostname']}:{info['port']} に接続できません: {e}") from None
     conn.client = client
-    conn.sftp = client.open_sftp()
-    conn.home = conn.sftp.normalize(".")
+    conn.sftp = sftp
+    conn.home = home
+
+
+def _close_quietly(*objs) -> None:
+    for o in objs:
+        try:
+            if o is not None:
+                o.close()
+        except Exception:
+            pass
 
 
 def _with_sftp(res: Resource, func):
