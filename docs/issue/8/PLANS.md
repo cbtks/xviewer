@@ -295,7 +295,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
     - `:59` の設定の項目に `markdown_line_numbers` (bool、既定 true。bool 以外は true) を足す。
 - 完了条件: 記載が実装と合っている。`grep -n "Python-Markdown" README.md CLAUDE.md requirements.txt xviewer` で何も出ない。
 
-### S10. PR の作成  [ ] 未着手
+### S10. PR の作成  [~] 実行中
 - 担当: メイン
 - 依存: S9
 - 作業:
