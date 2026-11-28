@@ -176,6 +176,7 @@ class App:
         self.icons = {k: _make_icon(root, k) for k in
                       ("folder", "file", "markdown", "branch", "repo", "remote", "special")}
         self.var_hidden = tk.BooleanVar(value=cfg.show_hidden)
+        self.var_md_ln = tk.BooleanVar(value=cfg.markdown_line_numbers)
         self.var_status = tk.StringVar(value="準備完了")
         self.var_location = tk.StringVar(value="")
         self.var_appearance = tk.StringVar(value=cfg.appearance)
@@ -204,6 +205,7 @@ class App:
         vm = tk.Menu(m, tearoff=False)
         vm.add_command(label="再読み込み", command=self.refresh, accelerator="F5")
         vm.add_checkbutton(label="隠しファイルを表示", variable=self.var_hidden, command=self._toggle_hidden)
+        vm.add_checkbutton(label="Markdown に行番号を付ける", variable=self.var_md_ln, command=self._toggle_md_line_numbers)
         vm.add_separator()
         am = tk.Menu(vm, tearoff=False)
         for a in APPEARANCES:
@@ -766,12 +768,13 @@ class App:
         rel = iid[2:]
         view = self.view
         memo = self.cfg.memo_command
+        md_ln = self.cfg.markdown_line_numbers
         name = rel.rpartition("/")[2]
 
         def work():
             path = view.fetch(rel)
             base = view.local_dir(rel.rpartition("/")[0])
-            return opener.open_file(path, memo_command=memo, base_dir=base)
+            return opener.open_file(path, memo_command=memo, base_dir=base, md_line_numbers=md_ln)
 
         self._status(f"{name} を開いています...")
         self._async(work, lambda how: self._status(f"{name} を {how} で開きました"),
@@ -813,6 +816,10 @@ class App:
                         lambda _: self.show_view(res, branch, restore_path=folder), gen=self._gen)
         else:
             self.show_view(res, branch, restore_path=folder)
+
+    def _toggle_md_line_numbers(self):
+        self.cfg.markdown_line_numbers = self.var_md_ln.get()
+        self._schedule_save()
 
     def _toggle_hidden(self):
         self.cfg.show_hidden = self.var_hidden.get()

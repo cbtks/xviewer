@@ -91,6 +91,8 @@ class Config:
         self.resources: list[Resource] = []
         self.locations: dict[str, Location] = {}
         self.show_hidden = False
+        # Markdown を開くとき行番号を付けるか。
+        self.markdown_line_numbers = True
         # テキストファイルを渡すコマンド。{file} があればそこへ、無ければ末尾にファイルを付ける。
         self.memo_command = "memo"
         self.geometry = ""
@@ -116,6 +118,8 @@ class Config:
             if isinstance(loc, dict):
                 self.locations[rid] = Location(path=str(loc.get("path", "")), branch=str(loc.get("branch", "")))
         self.show_hidden = bool(data.get("show_hidden", False))
+        ln = data.get("markdown_line_numbers")
+        self.markdown_line_numbers = ln if isinstance(ln, bool) else True
         self.memo_command = str(data.get("memo_command") or "memo")
         self.geometry = str(data.get("geometry") or "")
         self.appearance = normalize_appearance(data.get("appearance"))
@@ -131,6 +135,7 @@ class Config:
             "resources": [asdict(r) for r in self.resources],
             "locations": {k: asdict(v) for k, v in self.locations.items() if k in ids},
             "show_hidden": self.show_hidden,
+            "markdown_line_numbers": self.markdown_line_numbers,
             "memo_command": self.memo_command,
             "geometry": self.geometry,
             "sash": self.sash,

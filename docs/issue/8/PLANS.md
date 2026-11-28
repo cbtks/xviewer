@@ -191,7 +191,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
   - `make check` が通る。
   - `python3 -c "from xviewer import opener; print(opener.markdown_to_html('# a\n\ntext\n', 't', line_numbers=True))"` の出力に `xv-ln` が含まれる。
 
-### S4. 修正: 設定とメニュー (#8)  [ ] 未着手
+### S4. 修正: 設定とメニュー (#8)  [x] 完了
 - 担当: general-purpose
 - 依存: S3
 - 対象: `xviewer/config.py`、`xviewer/app.py`
@@ -334,6 +334,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - 2026-11-28 S1: ブランチ feature/issue8-md-line-numbers を作り、計画をコミットした
 - 2026-11-28 S2: head を charset → base → CSP の順にし、frame-ancestors を削除、<meta / <base の < を &lt; にした。test_markdown_blocks_active_content は並びの期待が古く落ちる (S5 で直す)
 - 2026-11-28 S3: memo の行番号の処理を opener.py に移し (Mermaid の分岐は除く)、代わりの変換を削除、markdown-it-py が無いときは memo へ渡すようにした。12 件の入力で memo と番号の付け方が一致。f-string の式の中のバックスラッシュ (Python 3.12 以降でしか書けない) を変数に出して 3.10 でも動くようにした
+- 2026-11-28 S4: 設定 markdown_line_numbers (bool 以外は True) と「表示」→「Markdown に行番号を付ける」を足し、開くときに Tk のスレッドで値を取り出して渡すようにした
 
 ## 改訂履歴
 
