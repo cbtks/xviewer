@@ -208,7 +208,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
     - CSP に `script-src 'nonce-` がある。
   - Mermaid の無い文書の出力には `<script` が無い。
 
-### S4. テストの追加と修正  [ ] 未着手
+### S4. テストの追加と修正  [x] 完了
 - 担当: general-purpose
 - 依存: S3
 - 対象: `tests/test_opener.py`、`tests/test_config.py`
@@ -241,13 +241,13 @@ memo のプレビューと同じく、Mermaid の図として描く。
     - `markdown_to_html_body` を使うテストを `markdown_to_html_parts` に合わせる。
 - 完了条件: `python3 -m pytest -q tests/test_opener.py tests/test_config.py` が通る。
 
-### S5. テスト全件  [ ] 未着手
+### S5. テスト全件  [x] 完了
 - 担当: メイン
 - 依存: S4
 - 作業: `make check && make test`
 - 完了条件: 全件が通る。
 
-### S6. 手動確認  [ ] 未着手
+### S6. 手動確認  [~] 実行中
 - 担当: メイン (確認は利用者)
 - 依存: S5
 - 作業: 確認用の Markdown (フローチャート、シーケンス図、行番号あり / なし) から HTML を作り、Chrome で開く。次の 3 通りを用意する。
@@ -328,6 +328,8 @@ memo のプレビューと同じく、Mermaid の図として描く。
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-28 S1: ブランチ feature/issue10-mermaid を作り、計画をコミットした
 - 2026-11-28 S2・S3: 同じ opener.py を順に直すので 1 つのサブエージェントにまとめて任せた。data_dir()、mermaid_src()、Mermaid の描画、nonce 付きの CSP と head の script、行番号の Mermaid の分岐を入れた。memo の例 (引用の先頭の Mermaid → [2]、段落の後の Mermaid → [1, 3]) と同じ番号になる。既存のテスト 3 件が古い期待 (script-src が無い、markdown_to_html_body、nonce が毎回違う) で落ちる → S4 で直す
+- 2026-11-28 S4: data_dir()、mermaid.js の場所、Mermaid の描画、nonce と CSP、head の並び、閉じていないタグで nonce を取られないこと、配色、行番号のテストを memo から移して追加し、落ちていた 3 件を直した (html_mode の raw / text だけのものは移さない)
+- 2026-11-28 S5: make check と make test が通った (138 passed)
 
 ## 改訂履歴
 
