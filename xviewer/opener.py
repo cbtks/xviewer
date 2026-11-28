@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import html
-import importlib.util
 import os
 import re
 import shlex
@@ -139,7 +138,12 @@ body.xv-ln-on { padding-left: 4.5em; }
 
 
 def have_markdown_it() -> bool:
-    return importlib.util.find_spec("markdown_it") is not None
+    """markdown-it-py を import できるか。見つかっても壊れている (依存が無いなど) ときは偽にして memo へ回す。"""
+    try:
+        import markdown_it  # noqa: F401
+    except (ImportError, ValueError):
+        return False
+    return True
 
 
 def _ln(n: int) -> str:

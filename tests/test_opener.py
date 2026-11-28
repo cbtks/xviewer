@@ -369,6 +369,32 @@ def test_line_numbers_fence_not_numbered_keeps_block_number(monkeypatch):
     assert nums("    x\n") == [1]
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("- <div>x</div>\n- b\n", [1, 2]),
+    ("-\n  <div>x</div>\n- b\n", [2, 3]),
+    ("- \n- b\n", [1, 2]),
+])
+def test_line_numbers_list_item_starting_with_html(text, expected):
+    # 項目の先頭が生の HTML や空のときも、番号は重ならない
+    pytest.importorskip("markdown_it")
+    assert nums(text) == expected
+
+
+def test_have_markdown_it_false_when_import_fails(monkeypatch):
+    # 見つかっても import できなければ偽 (memo へ回す)
+    import builtins
+
+    real = builtins.__import__
+
+    def fake(name, *a, **kw):
+        if name == "markdown_it":
+            raise ImportError("broken")
+        return real(name, *a, **kw)
+
+    monkeypatch.setattr(builtins, "__import__", fake)
+    assert opener.have_markdown_it() is False
+
+
 def test_line_numbers_body_only():
     pytest.importorskip("markdown_it")
     out = opener.markdown_to_html_body("# a\n\nb\n", line_numbers=True)
