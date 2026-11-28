@@ -157,7 +157,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
   - `docs/issue/11/PLANS.md` をコミットする。メッセージは `issue #11 の対応計画を追加 (#11)`。
 - 完了条件: `git status` がクリーンで、`feature/issue11-html-mode` 上にいる。
 
-### S2. 修正: config.py と opener.py  [ ] 未着手
+### S2. 修正: config.py と opener.py  [x] 完了
 - 担当: general-purpose
 - 依存: S1
 - 対象: `xviewer/config.py`、`xviewer/opener.py`
@@ -324,6 +324,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
 
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-29 S1: ブランチ feature/issue11-html-mode を作り、計画をコミットした
+- 2026-11-29 S2: config に markdown_html と normalize_markdown_html を、opener に html_mode を足した。text は HTML を文字にし CSP と置き換えも当てる (A2)、raw は CSP・nonce・置き換えなし。既存の 140 件は通る
 
 ## 改訂履歴
 

@@ -24,6 +24,17 @@ from .appearance import normalize_appearance
 
 RESOURCE_TYPES = ("local", "ssh", "git")
 
+# Markdown 内の HTML の扱い: text (文字として表示) / safe (CSP で守って描画) / raw (そのまま描画)
+MARKDOWN_HTML_MODES = ("text", "safe", "raw")
+DEFAULT_MARKDOWN_HTML = "safe"
+
+
+def normalize_markdown_html(value) -> str:
+    """正しい値の str はそのまま、それ以外 (None、bool、不明な文字列) は safe にする。"""
+    if isinstance(value, str) and value in MARKDOWN_HTML_MODES:
+        return value
+    return DEFAULT_MARKDOWN_HTML
+
 
 def config_dir() -> Path:
     base = os.environ.get("XVIEWER_DIR")
@@ -103,6 +114,8 @@ class Config:
         self.show_hidden = False
         # Markdown を開くとき行番号を付けるか。
         self.markdown_line_numbers = True
+        # Markdown 内の HTML の扱い: text / safe / raw
+        self.markdown_html = DEFAULT_MARKDOWN_HTML
         # テキストファイルを渡すコマンド。{file} があればそこへ、無ければ末尾にファイルを付ける。
         self.memo_command = "memo"
         self.geometry = ""
@@ -130,6 +143,7 @@ class Config:
         self.show_hidden = bool(data.get("show_hidden", False))
         ln = data.get("markdown_line_numbers")
         self.markdown_line_numbers = ln if isinstance(ln, bool) else True
+        self.markdown_html = normalize_markdown_html(data.get("markdown_html"))
         self.memo_command = str(data.get("memo_command") or "memo")
         self.geometry = str(data.get("geometry") or "")
         self.appearance = normalize_appearance(data.get("appearance"))
@@ -146,6 +160,7 @@ class Config:
             "locations": {k: asdict(v) for k, v in self.locations.items() if k in ids},
             "show_hidden": self.show_hidden,
             "markdown_line_numbers": self.markdown_line_numbers,
+            "markdown_html": self.markdown_html,
             "memo_command": self.memo_command,
             "geometry": self.geometry,
             "sash": self.sash,

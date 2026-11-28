@@ -19,7 +19,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from .config import cache_dir, data_dir
+from .config import cache_dir, data_dir, normalize_markdown_html
 
 MARKDOWN_EXTS = {".md", ".markdown", ".mdown", ".mkd", ".mkdn"}
 
@@ -294,13 +294,14 @@ def _render_numbered(md, tokens, env: dict) -> str:
     return "".join(parts)
 
 
-def markdown_to_html_parts(text: str, *, line_numbers: bool = False) -> tuple[str, bool]:
+def markdown_to_html_parts(text: str, *, line_numbers: bool = False, html_mode: str = "safe") -> tuple[str, bool]:
     """markdown-it-py で HTML の本文にする。無いときは ImportError (呼ぶ前に have_markdown_it() で確かめる)。
     line_numbers が真なら、元の Markdown の行番号を各ブロックの左に入れる。
+    html_mode が text のときは、Markdown 内の HTML を解釈せず文字として出す。
     戻り値は (本文, Mermaid のブロックがあるか)。mermaid のコードブロックは <pre class="mermaid"> にする。"""
     from markdown_it import MarkdownIt
 
-    md = MarkdownIt("commonmark", {"html": True, "linkify": False}).enable(["table", "strikethrough"])
+    md = MarkdownIt("commonmark", {"html": html_mode != "text", "linkify": False}).enable(["table", "strikethrough"])
     default_fence = md.renderer.rules.get("fence") or md.renderer.fence
     default_code_block = md.renderer.rules.get("code_block") or md.renderer.code_block
 
@@ -348,6 +349,7 @@ def markdown_to_html_parts(text: str, *, line_numbers: bool = False) -> tuple[st
     return body, bool(env.get("xv_mermaid"))
 
 
+# safe と text のときだけ当てる (raw では CSP を置かない)。
 # 他人のリポジトリやリモートの Markdown を file:// のページとして開くので、埋め込まれた HTML の
 # スクリプト・iframe・object・外部への通信・フォーム送信を CSP で禁じる。画像と埋め込みの style だけ許す。
 # script-src は、xviewer が head に置く Mermaid の 2 つの <script> だけを nonce で許す
@@ -360,6 +362,7 @@ CSP_TEMPLATE = ("default-src 'none'; script-src 'nonce-%s'; img-src * data: file
 # nonce に使える文字 (base64url)。CSP と属性値にそのまま入れるため、これだけにする
 _NONCE_RE = re.compile(r"[A-Za-z0-9_-]+")
 
+# safe と text のときだけ当てる (raw では本文に当てない)。
 # CSP では止められない <meta http-equiv="refresh"> と、相対リンクの基準を変える <base> は、
 # 開始の < だけを &lt; に置き換えて文字にする。
 # - タグごと取り除くと、<me<meta>ta ...> のように前後がつながって新しいタグができる。
@@ -374,9 +377,12 @@ def sanitize_body(body: str) -> str:
 
 
 def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, line_numbers: bool = False,
-                     mermaid_src: str | None = None, nonce: str | None = None) -> str:
-    """Markdown を 1 枚の HTML にする。mermaid_src は mermaid.js の場所 (None なら opener.mermaid_src())、
+                     mermaid_src: str | None = None, nonce: str | None = None, html_mode: str = "safe") -> str:
+    """Markdown を 1 枚の HTML にする。html_mode は text / safe / raw (config.MARKDOWN_HTML_MODES)。
+    raw は CSP も nonce も sanitize_body も使わず、本文の HTML をそのまま描画する。mermaid_src は mermaid.js の場所 (None なら opener.mermaid_src())、
     nonce は CSP と script に入れる値 (None なら毎回作る。テスト用)。"""
+    html_mode = normalize_markdown_html(html_mode)
+    raw = html_mode == "raw"
     if nonce is None:
         nonce = secrets.token_urlsafe(16)
     elif not (isinstance(nonce, str) and _NONCE_RE.fullmatch(nonce)):
@@ -384,11 +390,11 @@ def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, lin
     base = f'<base href="{html.escape(base_dir.as_uri().rstrip("/") + "/")}">' if base_dir else ""
     css = CSS + LN_CSS if line_numbers else CSS
     body_attr = ' class="xv-ln-on"' if line_numbers else ""
-    body, has_mermaid = markdown_to_html_parts(text, line_numbers=line_numbers)
+    body, has_mermaid = markdown_to_html_parts(text, line_numbers=line_numbers, html_mode=html_mode)
     script = ""
     if has_mermaid:
         src = mermaid_src if mermaid_src is not None else _default_mermaid_src()
-        nonce_attr = html.escape(nonce, quote=True)
+        nonce_attr = f' nonce="{html.escape(nonce, quote=True)}"' if not raw else ""
         # integrity と crossorigin は CDN のときだけ付ける (ローカルの file:// には付けない)
         sri = ""
         if src == MERMAID_CDN:
@@ -396,8 +402,8 @@ def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, lin
         # 配色はブラウザの明暗 (prefers-color-scheme) に合わせる。表示した後に設定を変えても描き直さない。
         # mermaid.js を読めない (オフラインなど) ときは何もせず、原文のまま表示する
         script = (
-            f'<script nonce="{nonce_attr}" src="{html.escape(src, quote=True)}"{sri}></script>'
-            f'<script nonce="{nonce_attr}">if (window.mermaid) mermaid.initialize({{startOnLoad: true, '
+            f'<script{nonce_attr} src="{html.escape(src, quote=True)}"{sri}></script>'
+            f'<script{nonce_attr}>if (window.mermaid) mermaid.initialize({{startOnLoad: true, '
             'theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default"});</script>'
         )
     # charset、xviewer 自身の <base>、CSP、script の順に置く。<base> を CSP より前に置くので、
@@ -406,22 +412,25 @@ def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, lin
     # script は body の後ではなく head に置く。body の後に置くと、本文の閉じていないタグ
     # (<script a= など) に属性として取り込まれ、nonce を取られる (cbtks/memo#79)。
     # nonce で許すのは、ここで置く xviewer の script だけ。sanitize_body は body にだけ当て、head の script には当てない
+    # raw は CSP を置かない (script にも nonce を付けない)
+    csp = "" if raw else f'<meta http-equiv="Content-Security-Policy" content="{CSP_TEMPLATE % nonce}">'
     return (
         "<!doctype html>\n<html><head>"
         '<meta charset="utf-8">'
         f"{base}"
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP_TEMPLATE % nonce}">'
+        f"{csp}"
         f"{script}"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html.escape(title)}</title><style>{css}</style></head>\n"
         f"<body{body_attr}>\n"
-        f"{sanitize_body(body)}\n</body></html>\n"
+        f"{body if raw else sanitize_body(body)}\n</body></html>\n"
     )
 
 
-def open_markdown(path: Path, base_dir: Path | None = None, *, line_numbers: bool = False) -> Path:
+def open_markdown(path: Path, base_dir: Path | None = None, *, line_numbers: bool = False,
+                  html_mode: str = "safe") -> Path:
     data = path.read_bytes()
-    doc = markdown_to_html(decode_text(data), path.name, base_dir, line_numbers=line_numbers)
+    doc = markdown_to_html(decode_text(data), path.name, base_dir, line_numbers=line_numbers, html_mode=html_mode)
     h = hashlib.sha1(str(path.resolve()).encode("utf-8")).hexdigest()[:16]
     out = cache_dir() / "html" / h / (path.stem + ".html")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -476,13 +485,13 @@ def open_with_associated_app(path: Path) -> None:
 
 
 def open_file(path: Path, *, memo_command: str = "memo", base_dir: Path | None = None,
-              md_line_numbers: bool = True) -> str:
+              md_line_numbers: bool = True, md_html: str = "safe") -> str:
     """種類に応じて開く。何で開いたかを返す (ステータス表示用)。"""
     if is_markdown(path.name):
         if not have_markdown_it():
             # 代わりの変換は持たない。テキストとして memo へ渡す
             return f"{send_to_memo(path, memo_command)} (markdown-it-py が無いため)"
-        open_markdown(path, base_dir, line_numbers=md_line_numbers)
+        open_markdown(path, base_dir, line_numbers=md_line_numbers, html_mode=md_html)
         return "ブラウザ"
     if is_text_file(path):
         return send_to_memo(path, memo_command)
