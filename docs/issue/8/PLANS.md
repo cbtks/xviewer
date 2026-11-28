@@ -128,7 +128,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
   - `docs/issue/8/PLANS.md` をコミットする。メッセージは `issue #8 の対応計画を追加 (#8)`。
 - 完了条件: `git status` がクリーンで、`feature/issue8-md-line-numbers` 上にいる。
 
-### S2. 修正: opener.py の head と無害化 (#6、#7)  [ ] 未着手
+### S2. 修正: opener.py の head と無害化 (#6、#7)  [x] 完了
 - 担当: general-purpose
 - 依存: S1
 - 対象: `xviewer/opener.py`
@@ -332,6 +332,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-28 S1: ブランチ feature/issue8-md-line-numbers を作り、計画をコミットした
+- 2026-11-28 S2: head を charset → base → CSP の順にし、frame-ancestors を削除、<meta / <base の < を &lt; にした。test_markdown_blocks_active_content は並びの期待が古く落ちる (S5 で直す)
 
 ## 改訂履歴
 

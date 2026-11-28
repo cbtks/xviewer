@@ -136,26 +136,35 @@ def markdown_to_html_body(text: str) -> str:
 
 # 他人のリポジトリやリモートの Markdown を file:// のページとして開くので、埋め込まれた HTML の
 # スクリプト・iframe・object・外部への通信・フォーム送信を CSP で禁じる。画像と埋め込みの style だけ許す。
+# frame-ancestors は <meta> の CSP では無視されるので入れない
 CSP = ("default-src 'none'; img-src * data: file:; style-src 'unsafe-inline'; "
-       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+       "base-uri 'none'; form-action 'none'")
 
-# CSP では止められない <meta http-equiv="refresh"> と、相対リンクの基準を変える <base> は取り除く
-_ACTIVE_TAGS = re.compile(r"<\s*(?:meta|base)\b[^>]*>", re.IGNORECASE)
+# CSP では止められない <meta http-equiv="refresh"> と、相対リンクの基準を変える <base> は、
+# 開始の < だけを &lt; に置き換えて文字にする。
+# - タグごと取り除くと、<me<meta>ta ...> のように前後がつながって新しいタグができる。
+# - HTML のタグ名は空白、/、> か文書の終わりで切れるので、閉じていないタグも対象にする。
+# - <metadata> などタグ名が続くものは別のタグなので残す。
+# - 生テキストの要素 (<style>、<xmp> など) の中のタグも文字になるので、すべて置き換えてよい。
+_ACTIVE_START = re.compile(r"<(?=(?:meta|base)(?:[\s/>]|\Z))", re.IGNORECASE)
 
 
 def sanitize_body(body: str) -> str:
-    return _ACTIVE_TAGS.sub("", body)
+    return _ACTIVE_START.sub("&lt;", body)
 
 
 def markdown_to_html(text: str, title: str, base_dir: Path | None = None) -> str:
     base = f'<base href="{html.escape(base_dir.as_uri().rstrip("/") + "/")}">' if base_dir else ""
-    # CSP は head の先頭に置く (それより前の要素には効かないため)
+    # charset、xviewer 自身の <base>、CSP の順に置く。<base> を CSP より前に置くので、
+    # base-uri 'none' に拒否されない。文書の中の <base> は 2 つ目以降になり、仕様で無視される。
+    # CSP は文書の <meta> より前にあればよい (本文の <meta> は sanitize_body が文字にする)
     return (
         "<!doctype html>\n<html><head>"
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
         '<meta charset="utf-8">'
+        f"{base}"
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{html.escape(title)}</title>{base}<style>{CSS}</style></head>\n"
+        f"<title>{html.escape(title)}</title><style>{CSS}</style></head>\n"
         f"<body>\n{sanitize_body(markdown_to_html_body(text))}\n</body></html>\n"
     )
 
