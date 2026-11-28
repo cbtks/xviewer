@@ -275,7 +275,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
   - `make check` が通る
   - `python3 -m pytest -q tests/test_gui.py` が PASS (既存のテストを壊さない)
 
-### S5. テストの追加  [~] 実行中
+### S5. テストの追加  [x] 完了
 - 担当: general-purpose
 - 依存: S4
 - 対象: 新規 `tests/test_appearance.py`、`tests/test_config.py`、`tests/test_gui.py`
@@ -307,13 +307,13 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
     - `set_title_bar_dark` が、Windows 以外では False を返す。
 - 完了条件: `python3 -m pytest -q tests/test_appearance.py tests/test_config.py tests/test_gui.py` が PASS
 
-### S6. テストの全件実行  [ ] 未着手
+### S6. テストの全件実行  [x] 完了
 - 担当: メイン
 - 依存: S5
 - 作業: `make check && make test`
 - 完了条件: 全件 PASS (スキップは表示環境と paramiko によるものだけ)。失敗があれば原因を特定し、該当するステップに戻る
 
-### S7. 見た目の確認  [ ] 未着手
+### S7. 見た目の確認  [~] 実行中
 - 担当: メイン
 - 依存: S6
 - 作業:
@@ -390,6 +390,8 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - 2026-11-28 S2: xviewer/appearance.py を追加。配色 15 キーは memo (origin/windows の tkui/theme.py) とスクリプトで突き合わせて一致。この環境の system_prefers_dark() は True
 - 2026-11-28 S3: config.py に appearance を追加 (load で normalize_appearance)。tests/test_config.py 7 passed
 - 2026-11-28 S4: app.py に apply_ttk_style / set_title_bar_dark / 外観メニュー / 追従 (専用キュー _appearance_q。_q は取り出すたびに _busy を減らすため流用しない) を追加。dialogs.py の補足ラベルを Hint.TLabel に。TButton の padding は clam 既定の 5 (「追加」の幅 51→56px)。remote アイコンの青を #4a85c5 に明るく。ResourceDialog は __init__ で wait_visibility するので withdraw した root では自動確認できない。make test 41 passed
+- 2026-11-28 S5: tests/test_appearance.py (9 件) を追加、test_config.py に 1 件、test_gui.py に 5 件を追加。GUI テストは xviewer.app.system_prefers_dark を差し替え
+- 2026-11-28 S6: make check 通過、make test 56 passed (スキップなし)
 
 ## 改訂履歴
 

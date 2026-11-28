@@ -171,3 +171,88 @@ def test_wm_class_and_icon():
         assert app.set_icon(r)
     finally:
         r.destroy()
+
+
+def _make_app(root, monkeypatch, appearance, system_dark=False):
+    """外観を指定して App を作る。OS の判定は差し替える (環境の gsettings に左右されない)。"""
+    from xviewer import app as appmod
+
+    state = {"dark": system_dark}
+    monkeypatch.setattr(appmod, "system_prefers_dark", lambda: state["dark"])
+    cfg = Config()
+    cfg.appearance = appearance
+    return appmod.App(root, cfg), state
+
+
+def test_appearance_dark_at_start(root, monkeypatch):
+    from tkinter import ttk
+
+    from xviewer.appearance import DARK
+
+    app, _ = _make_app(root, monkeypatch, "dark")
+    assert app.dark is True
+    style = ttk.Style(root)
+    assert style.theme_use() == "clam"
+    assert style.lookup("Treeview", "background") == DARK["bg"]
+    app.quit()
+
+
+def test_set_appearance_light(root, monkeypatch):
+    from tkinter import ttk
+
+    from xviewer.appearance import LIGHT
+
+    app, _ = _make_app(root, monkeypatch, "dark")
+    app.set_appearance("light")
+    style = ttk.Style(root)
+    assert app.dark is False
+    assert app.cfg.appearance == "light"
+    assert style.lookup("Treeview", "background") == LIGHT["bg"]
+    assert style.theme_use() == "clam"
+    app.quit()
+
+
+def test_follow_system_appearance(root, monkeypatch):
+    from xviewer import app as appmod
+
+    monkeypatch.setattr(appmod, "APPEARANCE_POLL_MS", 50)
+    app, state = _make_app(root, monkeypatch, "system", system_dark=False)
+    assert app.dark is False
+    state["dark"] = True
+    if app._appearance_job:
+        root.after_cancel(app._appearance_job)
+    app._appearance_tick()
+    assert _pump(root, lambda: app.dark is True)
+    assert app._busy == 0
+    # 外観を固定すると追従しない
+    app.set_appearance("light")
+    assert app.dark is False
+    app._on_system_dark(True)
+    assert app.dark is False
+    app.quit()
+
+
+def test_appearance_menu(root, monkeypatch):
+    from xviewer.appearance import APPEARANCE_LABELS, APPEARANCES
+
+    app, _ = _make_app(root, monkeypatch, "system")
+    def entries(menu):
+        """(ラベル, 項目の番号) の一覧。ティアオフやセパレータは除く。"""
+        return [(menu.entrycget(i, "label"), i) for i in range(menu.index("end") + 1)
+                if menu.type(i) not in ("tearoff", "separator")]
+
+    bar = root.nametowidget(root.cget("menu"))
+    top = dict(entries(bar))
+    view = root.nametowidget(bar.entrycget(top["表示"], "menu"))
+    vitems = dict(entries(view))
+    assert "外観" in vitems
+    sub = root.nametowidget(view.entrycget(vitems["外観"], "menu"))
+    assert [label for label, _ in entries(sub)] == [APPEARANCE_LABELS[a] for a in APPEARANCES]
+    app.quit()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外の動作")
+def test_title_bar_dark_noop_off_windows(root):
+    from xviewer.app import set_title_bar_dark
+
+    assert set_title_bar_dark(root, True) is False
