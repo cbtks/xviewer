@@ -277,7 +277,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - 作業: `main` との差分をレビューする。指摘は修正するか、採らない理由を進捗ログに記録する。
 - 完了条件: 対応していない指摘が無い。修正したときは S6 をやり直して全件が通る。
 
-### S9. ドキュメント  [ ] 未着手
+### S9. ドキュメント  [x] 完了
 - 担当: general-purpose
 - 依存: S8
 - 対象: `README.md`、`CLAUDE.md`、`requirements.txt`
@@ -339,6 +339,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - 2026-11-28 S6: make check と make test が通った (100 passed)
 - 2026-11-28 S7: 利用者が Chrome で確認。行番号 (ライト / ダーク)、相対パスの画像 (#6)、meta refresh で移動しないこと (#7)、メニューで行番号を外せることのすべてに問題なし
 - 2026-11-28 S8: /code-review (medium) の指摘 4 件。(1)(2) 代わりの変換をなくしたことと README / requirements.txt / CLAUDE.md の記載のずれ → S9 で直す (変換をなくすのは利用者の指示どおり)。(3) have_markdown_it が find_spec だけで、壊れた導入を見逃す → import を試す形に直し、テストを追加。(4) 項目の先頭が生の HTML や空のとき番号が重なる恐れ → 試したところ重ならない (memo と同じ)。回帰テストを追加。make test 104 passed
+- 2026-11-28 S9: README / requirements.txt / CLAUDE.md の Markdown の記載を実装に合わせた (行番号、memo へ渡す、相対パスの基準、<meta / <base の扱い、markdown_line_numbers)。Python-Markdown の記載は残っていない
 
 ## 改訂履歴
 
