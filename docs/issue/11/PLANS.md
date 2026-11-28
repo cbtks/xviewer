@@ -191,7 +191,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
       - raw: `<b>x</b>` と `<script>alert(1)</script>` がそのままある。
     - raw の head に `Content-Security-Policy` が無い。
 
-### S3. 修正: app.py  [ ] 未着手
+### S3. 修正: app.py  [x] 完了
 - 担当: general-purpose
 - 依存: S2
 - 対象: `xviewer/app.py`
@@ -325,6 +325,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-29 S1: ブランチ feature/issue11-html-mode を作り、計画をコミットした
 - 2026-11-29 S2: config に markdown_html と normalize_markdown_html を、opener に html_mode を足した。text は HTML を文字にし CSP と置き換えも当てる (A2)、raw は CSP・nonce・置き換えなし。既存の 140 件は通る
+- 2026-11-29 S3: 「表示」→「Markdown の HTML タグ」のサブメニュー (memo と同じ 3 つのラベル) を足し、self.menus に入れた。開くときに Tk のスレッドで値を取り出して渡す。make test 140 passed
 
 ## 改訂履歴
 
