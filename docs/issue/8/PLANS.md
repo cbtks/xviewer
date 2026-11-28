@@ -154,7 +154,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
     - 文書の中の `<base>` は 2 つ目以降になり、仕様で無視される。
 - 完了条件: `make check` が通る。
 
-### S3. 修正: opener.py の行番号と markdown-it-py が無いとき (#8)  [ ] 未着手
+### S3. 修正: opener.py の行番号と markdown-it-py が無いとき (#8)  [x] 完了
 - 担当: general-purpose
 - 依存: S2
 - 対象: `xviewer/opener.py`
@@ -333,6 +333,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-28 S1: ブランチ feature/issue8-md-line-numbers を作り、計画をコミットした
 - 2026-11-28 S2: head を charset → base → CSP の順にし、frame-ancestors を削除、<meta / <base の < を &lt; にした。test_markdown_blocks_active_content は並びの期待が古く落ちる (S5 で直す)
+- 2026-11-28 S3: memo の行番号の処理を opener.py に移し (Mermaid の分岐は除く)、代わりの変換を削除、markdown-it-py が無いときは memo へ渡すようにした。12 件の入力で memo と番号の付け方が一致。f-string の式の中のバックスラッシュ (Python 3.12 以降でしか書けない) を変数に出して 3.10 でも動くようにした
 
 ## 改訂履歴
 
