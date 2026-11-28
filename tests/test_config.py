@@ -18,6 +18,7 @@ def test_roundtrip(isolated_dirs):
     cfg.location(g.id).branch = "main"
     cfg.show_hidden = True
     cfg.memo_command = "memo --new {file}"
+    cfg.appearance = "dark"
     cfg.save()
 
     cfg2 = Config().load()
@@ -27,6 +28,16 @@ def test_roundtrip(isolated_dirs):
     assert cfg2.locations[g.id].branch == "main"
     assert cfg2.show_hidden is True
     assert cfg2.memo_command == "memo --new {file}"
+    assert cfg2.appearance == "dark"
+
+
+def test_unknown_appearance_falls_back_to_system(isolated_dirs):
+    """不明な外観の値を読むと "system" になる。"""
+    import json
+
+    isolated_dirs.mkdir(parents=True, exist_ok=True)
+    (isolated_dirs / "config.json").write_text(json.dumps({"appearance": "blue"}), encoding="utf-8")
+    assert Config().load().appearance == "system"
 
 
 def test_remove_drops_location():

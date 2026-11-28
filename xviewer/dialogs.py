@@ -55,7 +55,7 @@ class ResourceDialog(tk.Toplevel):
 
         ttk.Label(body, text="表示名").grid(row=1, column=0, sticky="w", pady=2)
         ttk.Entry(body, textvariable=self.var_name, width=50).grid(row=1, column=1, columnspan=2, sticky="ew")
-        ttk.Label(body, text="(空なら自動)", foreground="gray").grid(row=2, column=1, sticky="w")
+        ttk.Label(body, text="(空なら自動)", style="Hint.TLabel").grid(row=2, column=1, sticky="w")
 
         # local
         self.f_local = ttk.Frame(body)
@@ -69,14 +69,14 @@ class ResourceDialog(tk.Toplevel):
         self.f_ssh.columnconfigure(1, weight=1)
         ttk.Label(self.f_ssh, text="接続先").grid(row=0, column=0, sticky="w")
         ttk.Entry(self.f_ssh, textvariable=self.var_host).grid(row=0, column=1, sticky="ew", padx=(8, 0))
-        ttk.Label(self.f_ssh, text="user@host または ~/.ssh/config の Host 名", foreground="gray").grid(
+        ttk.Label(self.f_ssh, text="user@host または ~/.ssh/config の Host 名", style="Hint.TLabel").grid(
             row=1, column=1, sticky="w", padx=(8, 0))
         ttk.Label(self.f_ssh, text="ポート").grid(row=2, column=0, sticky="w")
         ttk.Entry(self.f_ssh, textvariable=self.var_port, width=8).grid(row=2, column=1, sticky="w", padx=(8, 0))
         ttk.Label(self.f_ssh, text="フォルダ").grid(row=3, column=0, sticky="w")
         ttk.Entry(self.f_ssh, textvariable=self.var_rpath).grid(row=3, column=1, sticky="ew", padx=(8, 0))
         ttk.Label(self.f_ssh, text="空なら ~ (ホーム)。鍵認証で接続できる必要があります",
-                  foreground="gray").grid(row=4, column=1, sticky="w", padx=(8, 0))
+                  style="Hint.TLabel").grid(row=4, column=1, sticky="w", padx=(8, 0))
 
         # git
         self.f_git = ttk.Frame(body)
@@ -84,7 +84,7 @@ class ResourceDialog(tk.Toplevel):
         ttk.Label(self.f_git, text="URL").grid(row=0, column=0, sticky="w")
         ttk.Entry(self.f_git, textvariable=self.var_url).grid(row=0, column=1, sticky="ew", padx=(8, 0))
         ttk.Label(self.f_git, text="例: https://github.com/owner/repo.git / git@gitlab.com:group/repo.git",
-                  foreground="gray").grid(row=1, column=1, sticky="w", padx=(8, 0))
+                  style="Hint.TLabel").grid(row=1, column=1, sticky="w", padx=(8, 0))
         ttk.Label(self.f_git, textvariable=self.var_info).grid(row=2, column=1, sticky="w", padx=(8, 0))
         self.var_url.trace_add("write", lambda *_: self._update_info())
 
