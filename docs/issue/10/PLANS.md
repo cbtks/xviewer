@@ -247,7 +247,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 - 作業: `make check && make test`
 - 完了条件: 全件が通る。
 
-### S6. 手動確認  [~] 実行中
+### S6. 手動確認  [x] 完了
 - 担当: メイン (確認は利用者)
 - 依存: S5
 - 作業: 確認用の Markdown (フローチャート、シーケンス図、行番号あり / なし) から HTML を作り、Chrome で開く。次の 3 通りを用意する。
@@ -265,7 +265,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 - ⏸ 利用者確認: 図の表示を見ていただく。
 - 完了条件: 確認の結果を進捗ログに記録した。
 
-### S7. レビュー  [ ] 未着手
+### S7. レビュー  [~] 実行中
 - 担当: メイン (`/code-review`)
 - 依存: S6
 - 作業: `main` との差分をレビューする。指摘は修正するか、採らない理由を進捗ログに記録する。
@@ -330,6 +330,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 - 2026-11-28 S2・S3: 同じ opener.py を順に直すので 1 つのサブエージェントにまとめて任せた。data_dir()、mermaid_src()、Mermaid の描画、nonce 付きの CSP と head の script、行番号の Mermaid の分岐を入れた。memo の例 (引用の先頭の Mermaid → [2]、段落の後の Mermaid → [1, 3]) と同じ番号になる。既存のテスト 3 件が古い期待 (script-src が無い、markdown_to_html_body、nonce が毎回違う) で落ちる → S4 で直す
 - 2026-11-28 S4: data_dir()、mermaid.js の場所、Mermaid の描画、nonce と CSP、head の並び、閉じていないタグで nonce を取られないこと、配色、行番号のテストを memo から移して追加し、落ちていた 3 件を直した (html_mode の raw / text だけのものは移さない)
 - 2026-11-28 S5: make check と make test が通った (138 passed)
+- 2026-11-29 S6: 利用者が Chrome で確認。ローカル / CDN で図が描かれる、配色がブラウザの明暗に合う、文書の <script> が動かない、行番号は図の左に 1 つだけ。読めない src のときは、普段の Chrome では拡張機能 (Local Markdown Viewer) が独自に図にした。シークレット ウィンドウと headless Chrome では原文が出ることを確認 (xviewer の不具合ではない)
 
 ## 改訂履歴
 
