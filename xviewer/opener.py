@@ -298,8 +298,11 @@ def markdown_to_html_parts(text: str, *, line_numbers: bool = False, html_mode: 
     """markdown-it-py で HTML の本文にする。無いときは ImportError (呼ぶ前に have_markdown_it() で確かめる)。
     line_numbers が真なら、元の Markdown の行番号を各ブロックの左に入れる。
     html_mode が text のときは、Markdown 内の HTML を解釈せず文字として出す。
+    html_mode は正規化してから使う (不明な値は safe。HTML を解釈する)。
     戻り値は (本文, Mermaid のブロックがあるか)。mermaid のコードブロックは <pre class="mermaid"> にする。"""
     from markdown_it import MarkdownIt
+
+    html_mode = normalize_markdown_html(html_mode)
 
     md = MarkdownIt("commonmark", {"html": html_mode != "text", "linkify": False}).enable(["table", "strikethrough"])
     default_fence = md.renderer.rules.get("fence") or md.renderer.fence
@@ -379,7 +382,8 @@ def sanitize_body(body: str) -> str:
 def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, line_numbers: bool = False,
                      mermaid_src: str | None = None, nonce: str | None = None, html_mode: str = "safe") -> str:
     """Markdown を 1 枚の HTML にする。html_mode は text / safe / raw (config.MARKDOWN_HTML_MODES)。
-    raw は CSP も nonce も sanitize_body も使わず、本文の HTML をそのまま描画する。mermaid_src は mermaid.js の場所 (None なら opener.mermaid_src())、
+    raw は CSP も nonce も sanitize_body も使わず、本文の HTML をそのまま描画する。
+    mermaid_src は mermaid.js の場所 (None なら opener.mermaid_src())。
     nonce は CSP と script に入れる値 (None なら毎回作る。テスト用)。"""
     html_mode = normalize_markdown_html(html_mode)
     raw = html_mode == "raw"

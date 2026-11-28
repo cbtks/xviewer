@@ -267,7 +267,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
 - ⏸ 利用者確認: 3 つの扱いの表示と、メニューの操作を見ていただく。
 - 完了条件: 確認の結果を進捗ログに記録した。
 
-### S7. レビュー  [~] 実行中
+### S7. レビュー  [x] 完了
 - 担当: メイン (`/code-review`)
 - 依存: S6
 - 作業: `main` との差分をレビューする。指摘は修正するか、採らない理由を進捗ログに記録する。
@@ -329,6 +329,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
 - 2026-11-29 S4: 3 つの扱い (raw はタグがそのまま・CSP と nonce なし、text は文字になり CSP あり)、既定と不明な値、行番号、Mermaid の script の位置、不正な nonce、javascript: のリンク、open_file からの受け渡し、設定、メニューのテストを追加した
 - 2026-11-29 S5: make check と make test が通った (185 passed)
 - 2026-11-29 S6: headless Chrome と、利用者のシークレット ウィンドウで確認。text はタグが文字、safe は details が動きスクリプトとイベント属性が止まる、raw はタイトルと背景が変わる、3 つとも図が描かれ javascript: のリンクは動かない。make run でメニューの選択と再起動後の保存も問題なし
+- 2026-11-29 S7: /code-review (medium) の指摘 4 件。(1) raw を確認なしで保存する → 方式 B で利用者が B1 (確認なし) に決めたので採らない。README で注意を促す (S8)。(2) markdown_to_html_parts が html_mode を正規化しない → 正規化するように直し、テストを追加。(3) markdown_to_html の docstring の文がつながっている → 直した。(4) CLAUDE.md と README に markdown_html が無い → S8 で書く (markdown_line_numbers は記載済みで、指摘は誤り)。make test 188 passed
 
 ## 改訂履歴
 

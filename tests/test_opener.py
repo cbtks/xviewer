@@ -769,3 +769,11 @@ def test_open_file_passes_md_html_raw(monkeypatch, tmp_path, isolated_dirs):
         # 既定 (safe) では CSP が付く
         opener.open_file(md)
         assert _has_csp(Path(opened[1][len("file://"):]).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("mode", [None, "TEXT", "bogus"])
+def test_parts_normalizes_html_mode(mode):
+    # markdown_to_html_parts も不明な値は safe (HTML を解釈する) として扱う
+    pytest.importorskip("markdown_it")
+    body, _ = opener.markdown_to_html_parts("<b>x</b>\n", html_mode=mode)
+    assert body == opener.markdown_to_html_parts("<b>x</b>\n", html_mode="safe")[0]
