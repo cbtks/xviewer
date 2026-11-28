@@ -1,6 +1,6 @@
 # issue #11: Markdown の中の HTML タグの扱いを選べるようにする (文字 / 安全なタグのみ / 全て。memo と同様)
 
-- 状態: 実行中 <!-- レビュー待ち | 承認済み (YYYY-MM-DD) | 実行中 | 完了 (YYYY-MM-DD) | 中止 -->
+- 状態: 完了 (2026-11-29) <!-- レビュー待ち | 承認済み (YYYY-MM-DD) | 実行中 | 完了 (YYYY-MM-DD) | 中止 -->
 - issue: https://github.com/cbtks/xviewer/issues/11
 - ブランチ: `feature/issue11-html-mode`
 - 作成: 2026-11-29
@@ -301,7 +301,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
 - ⏸ 利用者確認: push と PR の作成の前に、コミットの一覧と PR の本文の案を示して承認を得る。
 - 完了条件: PR の URL を記録した。
 
-### S10. 後始末  [~] 実行中
+### S10. 後始末  [x] 完了
 - 担当: メイン
 - 依存: S9
 - 作業:
@@ -332,6 +332,7 @@ memo の 3 つの扱いと同じ名前・同じ意味にする。値の正規化
 - 2026-11-29 S7: /code-review (medium) の指摘 4 件。(1) raw を確認なしで保存する → 方式 B で利用者が B1 (確認なし) に決めたので採らない。README で注意を促す (S8)。(2) markdown_to_html_parts が html_mode を正規化しない → 正規化するように直し、テストを追加。(3) markdown_to_html の docstring の文がつながっている → 直した。(4) CLAUDE.md と README に markdown_html が無い → S8 で書く (markdown_line_numbers は記載済みで、指摘は誤り)。make test 188 passed
 - 2026-11-29 S8: README に「Markdown の HTML タグ」の 3 つの扱いと raw の注意を書き、<meta / <base の説明を text と safe の話にした。CLAUDE.md の設定ファイルに markdown_html を、守ることに raw のときだけ CSP を外すことを足した
 - 2026-11-29 S9: PR #13 を作成した (https://github.com/cbtks/xviewer/pull/13)
+- 2026-11-29 S10: 非スコープの項目 (文書・リソースごとの扱い、許可リストのサニタイザ、raw での追加の対策) は起票しない (利用者の判断)
 
 ## 改訂履歴
 
