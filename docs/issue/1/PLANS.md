@@ -313,7 +313,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - 作業: `make check && make test`
 - 完了条件: 全件 PASS (スキップは表示環境と paramiko によるものだけ)。失敗があれば原因を特定し、該当するステップに戻る
 
-### S7. 見た目の確認  [~] 実行中
+### S7. 見た目の確認  [x] 完了
 - 担当: メイン
 - 依存: S6
 - 作業:
@@ -329,7 +329,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - ⏸ 利用者確認: 見た目に問題が無いこと (この環境では画面を撮れないため、利用者に見てもらう)。Windows で確かめられるなら、タイトル バーも見てもらう
 - 完了条件: 利用者が見た目を了承した
 
-### S8. レビュー  [ ] 未着手
+### S8. レビュー  [~] 実行中
 - 担当: メイン (`/code-review`)
 - 依存: S7
 - 作業: `main` との差分をレビューする。指摘は修正するか、採らない理由を進捗ログに記録する
@@ -393,6 +393,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - 2026-11-28 S5: tests/test_appearance.py (9 件) を追加、test_config.py に 1 件、test_gui.py に 5 件を追加。GUI テストは xviewer.app.system_prefers_dark を差し替え
 - 2026-11-28 S6: make check 通過、make test 56 passed (スキップなし)
 - 2026-11-28 S7: 利用者の確認で 2 点の指摘 → S4 の範囲で修正。(1) ダークで外観メニューのラジオボタンの印が黒く見づらい → メニューに selectcolor=bar_fg を当てる。(2) Windows でプルダウンが黒い (memo は白) → tk_setPalette が塗ったメニューを Windows では OS の色 (SystemMenu など) に戻す (menu_colors())。追従と Windows のタイトルバーは OK。テスト 2 件追加、make test 58 passed
+- 2026-11-28 S7: 利用者が修正後の 2 点 (Linux のメニューの印、Windows のプルダウン) を確認し、見た目を了承
 
 ## 改訂履歴
 
