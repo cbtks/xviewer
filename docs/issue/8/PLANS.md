@@ -1,6 +1,6 @@
 # issue #8: Markdown のプレビューに行番号を表示する (memo と同様) (#6、#7 もあわせて対応)
 
-- 状態: 実行中 <!-- レビュー待ち | 承認済み (YYYY-MM-DD) | 実行中 | 完了 (YYYY-MM-DD) | 中止 -->
+- 状態: 完了 (2026-11-28) <!-- レビュー待ち | 承認済み (YYYY-MM-DD) | 実行中 | 完了 (YYYY-MM-DD) | 中止 -->
 - issue: https://github.com/cbtks/xviewer/issues/8
   - あわせて対応: https://github.com/cbtks/xviewer/issues/6 、https://github.com/cbtks/xviewer/issues/7
 - ブランチ: `feature/issue8-md-line-numbers`
@@ -308,7 +308,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - ⏸ 利用者確認: push と PR の作成の前に、コミットの一覧と PR の本文の案を示して承認を得る。
 - 完了条件: PR の URL を記録した。
 
-### S11. 後始末  [~] 実行中
+### S11. 後始末  [x] 完了
 - 担当: メイン
 - 依存: S10
 - 作業:
@@ -341,6 +341,7 @@ memo のプレビューと同じように、元の Markdown の行番号を HTML
 - 2026-11-28 S8: /code-review (medium) の指摘 4 件。(1)(2) 代わりの変換をなくしたことと README / requirements.txt / CLAUDE.md の記載のずれ → S9 で直す (変換をなくすのは利用者の指示どおり)。(3) have_markdown_it が find_spec だけで、壊れた導入を見逃す → import を試す形に直し、テストを追加。(4) 項目の先頭が生の HTML や空のとき番号が重なる恐れ → 試したところ重ならない (memo と同じ)。回帰テストを追加。make test 104 passed
 - 2026-11-28 S9: README / requirements.txt / CLAUDE.md の Markdown の記載を実装に合わせた (行番号、memo へ渡す、相対パスの基準、<meta / <base の扱い、markdown_line_numbers)。Python-Markdown の記載は残っていない
 - 2026-11-28 S10: PR #9 を作成した (https://github.com/cbtks/xviewer/pull/9)
+- 2026-11-28 S11: 非スコープの Mermaid の表示を #10、HTML タグの扱いの切り替えを #11 として起票した。開いているブラウザの表示の更新は起票しない (利用者の判断)
 
 ## 改訂履歴
 
