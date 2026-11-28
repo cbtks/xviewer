@@ -478,7 +478,7 @@ def test_no_mermaid_no_script():
 def test_mermaid_theme_follows_color_scheme():
     pytest.importorskip("markdown_it")
     out = opener.markdown_to_html(MM, "t.md", mermaid_src="file:///m.js", nonce="N")
-    init = re.search(r"<script nonce=\"N\">(mermaid\.initialize[^<]*)</script>", out).group(1)
+    init = re.search(r"<script nonce=\"N\">(if \(window\.mermaid\) mermaid\.initialize[^<]*)</script>", out).group(1)
     assert "startOnLoad: true" in init
     assert "prefers-color-scheme: dark" in init
     assert '"dark"' in init and '"default"' in init
@@ -514,7 +514,7 @@ def test_mermaid_nonce_cdn():
     out = opener.markdown_to_html(MM, "t.md", mermaid_src=opener.MERMAID_CDN, nonce="N1")
     assert ('<script nonce="N1" src="%s" integrity="%s" crossorigin="anonymous"></script>'
             % (opener.MERMAID_CDN, opener.MERMAID_CDN_INTEGRITY)) in out
-    assert '<script nonce="N1">mermaid.initialize(' in out
+    assert '<script nonce="N1">if (window.mermaid) mermaid.initialize(' in out
     assert "script-src 'nonce-N1'" in _csp(out)
 
 
@@ -522,7 +522,7 @@ def test_mermaid_nonce_local():
     pytest.importorskip("markdown_it")
     out = opener.markdown_to_html(MM, "t.md", mermaid_src="file:///m.js", nonce="N2")
     assert '<script nonce="N2" src="file:///m.js"></script>' in out
-    assert '<script nonce="N2">mermaid.initialize' in out
+    assert '<script nonce="N2">if (window.mermaid) mermaid.initialize' in out
     assert "integrity" not in out
 
 
@@ -559,7 +559,7 @@ def test_head_order_mermaid():
     out = opener.markdown_to_html(MM, "t.md", Path("/tmp/x"), nonce="N")
     head = _head(out)
     keys = ('<meta charset="utf-8">', "<base ", "Content-Security-Policy",
-            '<script nonce="N" src=', '<script nonce="N">mermaid.initialize', "<title>")
+            '<script nonce="N" src=', '<script nonce="N">if (window.mermaid) mermaid.initialize', "<title>")
     pos = [head.index(k) for k in keys]
     assert pos == sorted(pos)
     assert len(set(pos)) == len(keys)
@@ -609,3 +609,18 @@ def test_line_numbers_mermaid_unchanged():
 def test_line_numbers_blockquote_starting_with_mermaid():
     pytest.importorskip("markdown_it")
     assert nums("\n> ```mermaid\n> A\n> ```\n") == [2]
+
+
+def test_mermaid_initialize_guarded():
+    # mermaid.js を読めないときに ReferenceError にならないよう、あるときだけ初期化する
+    pytest.importorskip("markdown_it")
+    doc = opener.markdown_to_html("```mermaid\nA\n```\n", "t.md", nonce="N")
+    assert '<script nonce="N">if (window.mermaid) mermaid.initialize(' in doc
+
+
+def test_mermaid_src_default_can_be_replaced(monkeypatch):
+    # 既定の mermaid.js の場所は、呼ぶときに opener.mermaid_src() から引く
+    pytest.importorskip("markdown_it")
+    monkeypatch.setattr(opener, "mermaid_src", lambda: "file:///x/m.js")
+    doc = opener.markdown_to_html("```mermaid\nA\n```\n", "t.md", nonce="N")
+    assert '<script nonce="N" src="file:///x/m.js"></script>' in doc

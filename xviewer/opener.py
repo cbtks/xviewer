@@ -156,7 +156,10 @@ def mermaid_src() -> str:
     return MERMAID_CDN
 
 
-_default_mermaid_src = mermaid_src  # markdown_to_html の引数 mermaid_src に隠れるため別名を持つ
+def _default_mermaid_src() -> str:
+    # markdown_to_html の引数 mermaid_src に隠れるので、呼ぶときにモジュールの mermaid_src を引く
+    # (別名を import 時に束ねると、差し替えた mermaid_src が使われない)
+    return mermaid_src()
 
 
 def _is_mermaid(tok) -> bool:
@@ -390,10 +393,11 @@ def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, lin
         sri = ""
         if src == MERMAID_CDN:
             sri = f' integrity="{MERMAID_CDN_INTEGRITY}" crossorigin="anonymous"'
-        # 配色はブラウザの明暗 (prefers-color-scheme) に合わせる。表示した後に設定を変えても描き直さない
+        # 配色はブラウザの明暗 (prefers-color-scheme) に合わせる。表示した後に設定を変えても描き直さない。
+        # mermaid.js を読めない (オフラインなど) ときは何もせず、原文のまま表示する
         script = (
             f'<script nonce="{nonce_attr}" src="{html.escape(src, quote=True)}"{sri}></script>'
-            f'<script nonce="{nonce_attr}">mermaid.initialize({{startOnLoad: true, '
+            f'<script nonce="{nonce_attr}">if (window.mermaid) mermaid.initialize({{startOnLoad: true, '
             'theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default"});</script>'
         )
     # charset、xviewer 自身の <base>、CSP、script の順に置く。<base> を CSP より前に置くので、

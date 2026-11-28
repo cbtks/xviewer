@@ -265,7 +265,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 - ⏸ 利用者確認: 図の表示を見ていただく。
 - 完了条件: 確認の結果を進捗ログに記録した。
 
-### S7. レビュー  [~] 実行中
+### S7. レビュー  [x] 完了
 - 担当: メイン (`/code-review`)
 - 依存: S6
 - 作業: `main` との差分をレビューする。指摘は修正するか、採らない理由を進捗ログに記録する。
@@ -331,6 +331,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 - 2026-11-28 S4: data_dir()、mermaid.js の場所、Mermaid の描画、nonce と CSP、head の並び、閉じていないタグで nonce を取られないこと、配色、行番号のテストを memo から移して追加し、落ちていた 3 件を直した (html_mode の raw / text だけのものは移さない)
 - 2026-11-28 S5: make check と make test が通った (138 passed)
 - 2026-11-29 S6: 利用者が Chrome で確認。ローカル / CDN で図が描かれる、配色がブラウザの明暗に合う、文書の <script> が動かない、行番号は図の左に 1 つだけ。読めない src のときは、普段の Chrome では拡張機能 (Local Markdown Viewer) が独自に図にした。シークレット ウィンドウと headless Chrome では原文が出ることを確認 (xviewer の不具合ではない)
+- 2026-11-29 S7: /code-review (medium) の指摘 3 件。(1) mermaid.js を読めないとき初期化が ReferenceError になる → `if (window.mermaid)` で囲んだ。(2) data_dir() と mermaid.min.js の置き場所がドキュメントに無い → S8 で書く。(3) _default_mermaid_src の別名が import 時に束ねられ、差し替えが効かない → 呼ぶときに mermaid_src() を引く関数にした。テストを 2 件追加。make test 140 passed
 
 ## 改訂履歴
 
