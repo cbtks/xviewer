@@ -1,6 +1,9 @@
+import sys
+from pathlib import Path
+
 import pytest
 
-from xviewer.config import Config, Resource, config_dir
+from xviewer.config import Config, Resource, config_dir, data_dir
 
 
 def test_dir_from_env(isolated_dirs):
@@ -87,3 +90,26 @@ def test_markdown_line_numbers_defaults_to_true(isolated_dirs, value):
     data = {} if value == "missing" else {"markdown_line_numbers": value}
     (isolated_dirs / "config.json").write_text(json.dumps(data), encoding="utf-8")
     assert Config().load().markdown_line_numbers is True
+
+
+def test_data_dir_from_env(isolated_dirs):
+    assert data_dir() == isolated_dirs / "data"
+
+
+def test_data_dir_xdg(monkeypatch, tmp_path):
+    monkeypatch.delenv("XVIEWER_DIR")
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    assert data_dir() == tmp_path / "xdg" / "xviewer"
+    # XDG_DATA_HOME が無ければ ~/.local/share
+    monkeypatch.delenv("XDG_DATA_HOME")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    assert data_dir() == tmp_path / ".local" / "share" / "xviewer"
+
+
+def test_data_dir_windows(monkeypatch, tmp_path):
+    monkeypatch.delenv("XVIEWER_DIR")
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))  # Windows では使わない
+    assert data_dir() == tmp_path / "local" / "xviewer"

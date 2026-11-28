@@ -44,6 +44,15 @@ Windows では `xviewer.pyw` をダブルクリックしても起動できます
   - Markdown (`.md` など): HTML に変換してブラウザで開く (markdown-it-py が無いときは、テキストとして `memo` に渡す)
     - 元の Markdown の行番号を各ブロック (コードは各行) の左に出します。「表示」→「Markdown に行番号を付ける」で切り替えます (既定はオン、設定に保存。次に開いたときから反映)。
     - 相対パスの画像とリンクは、文書のフォルダが基準です (リモートのファイルはキャッシュに取り寄せたフォルダが基準)。
+    - ```` ```mermaid ```` のブロックは Mermaid の図として描きます (言語名の大文字小文字は問いません)。行番号を付けるときは、図には開始行の番号だけを付けます。
+      - mermaid.js は、xviewer のデータ用ディレクトリの `mermaid.min.js` (Linux は `${XDG_DATA_HOME:-~/.local/share}/xviewer/`、Windows は `%LOCALAPPDATA%\xviewer\`) があればそれを使い、無ければ CDN (jsDelivr、版は 11.4.1 に固定し SRI で検証) から読みます。CDN から読むのは Mermaid を含む文書を開くときだけで、そのときは外部と通信します。
+      - オフラインで使うときは、先に置いておきます。
+        - Linux: `mkdir -p ~/.local/share/xviewer && curl -L -o ~/.local/share/xviewer/mermaid.min.js https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js`
+        - Windows (PowerShell): `New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\xviewer"; curl.exe -L -o "$env:LOCALAPPDATA\xviewer\mermaid.min.js" https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js`
+      - Linux の場所は `make install` の導入先と同じです。`make uninstall` は入れたファイルだけを消すので、`mermaid.min.js` は残ります。
+      - mermaid.js を読めないとき (オフラインなど) は、図にならず原文が表示されます。
+      - 図の配色は、開いたときのブラウザの明暗に合わせます (表示した後に変えても描き直しません。開き直すと反映されます)。
+      - ブラウザの拡張機能 (Markdown を表示するものなど) が、xviewer と関係なく Mermaid のブロックを図にすることがあります。
     - 文書の中の `<meta` / `<base` は、タグとして働かせず文字として表示します (meta refresh で移動しません)。`<style>` などの中に書いた `<meta` も `&lt;meta` という文字になります。
   - その他のテキスト: `memo` に渡す (設定 → 「テキストを開くコマンド」で変更可。`{file}` がファイルのパスに置き換わる)
   - テキスト以外: 拡張子に関連付けられたアプリで開く (Windows は `os.startfile`、Linux は `xdg-open`)
@@ -80,8 +89,9 @@ GUI から呼ぶため、端末でのパスワード入力は無効にしてい�
 |---|---|---|
 | 設定 (`config.json`, `known_hosts`) | `~/.config/xviewer/` | `%APPDATA%\xviewer\` |
 | キャッシュ (git clone、取り寄せたファイル、HTML) | `~/.cache/xviewer/` | `%LOCALAPPDATA%\xviewer\cache\` |
+| データ (`mermaid.min.js`) | `${XDG_DATA_HOME:-~/.local/share}/xviewer/` | `%LOCALAPPDATA%\xviewer\` |
 
-環境変数 `XVIEWER_DIR` を設定すると、両方ともその下になります (テスト用)。キャッシュは消しても構いません。
+環境変数 `XVIEWER_DIR` を設定すると、すべてその下になります (データは `$XVIEWER_DIR/data/`。テスト用)。キャッシュは消しても構いません。
 
 ## 開発
 
@@ -95,11 +105,11 @@ make check     # 構文確認
 ```
 xviewer/app.py        メインウィンドウ (リソース一覧、ファイル ツリー、非同期実行)
 xviewer/dialogs.py    リソースの追加・編集ダイアログ
-xviewer/config.py     設定の読み書き (リソース、リソースごとの最後の位置、外観)
+xviewer/config.py     設定の読み書き (リソース、リソースごとの最後の位置、外観)、データの場所
 xviewer/appearance.py 外観の判定 (システム / ライト / ダーク) と配色
 xviewer/backends.py   ローカル / SSH (ssh コマンド) / git の読み出し (共通の list_dir / fetch)
 xviewer/sshconn.py    SSH (paramiko / SFTP)
 xviewer/gitrepo.py    git (URL の判定、ブランチ一覧、bare clone、ls-tree / cat-file)
-xviewer/opener.py     ファイルを開く (Markdown → HTML、memo、関連付けアプリ)
+xviewer/opener.py     ファイルを開く (Markdown → HTML、Mermaid、memo、関連付けアプリ)
 xviewer/proc.py       外部コマンドの実行
 ```

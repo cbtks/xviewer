@@ -16,7 +16,7 @@
 
 ### テスト
 
-- `tests/conftest.py` が `XVIEWER_DIR` を一時ディレクトリへ向ける (autouse)。実際の `~/.config/xviewer`、`~/.cache/xviewer` に触れない。新しく設定やキャッシュの場所を足すときも `config_dir()` / `cache_dir()` を通す。
+- `tests/conftest.py` が `XVIEWER_DIR` を一時ディレクトリへ向ける (autouse)。実際の `~/.config/xviewer`、`~/.cache/xviewer` に触れない。新しく設定やキャッシュの場所を足すときも `config_dir()` / `cache_dir()` / `data_dir()` を通す。
 - `tests/test_gui.py` は Tk のウィンドウを `withdraw()` して実行する (画面には出ない)。表示環境が無ければスキップ。
 - git のテストは一時ディレクトリに作ったリポジトリを `file://` URL で使う。ネットワークには出ない。
 - SSH (paramiko) は `sshconn._connect` を偽の SFTP に差し替えてテストする。実機の sshd には繋がない。この環境の `~/.ssh/known_hosts` の localhost の項目は鍵が一致しない状態なので、確認に使うなら `127.0.0.1` を宛先にし、`XVIEWER_DIR` を一時ディレクトリにする。`~/.ssh` の中身は変更しない。
@@ -26,12 +26,12 @@
 ```
 xviewer/app.py        メインウィンドウ: リソース一覧 (左)、ファイル ツリー (右)、非同期実行、状態の保存
 xviewer/dialogs.py    リソースの追加・編集ダイアログ
-xviewer/config.py     tkinter 非依存。config.json の読み書き (Resource、リソースごとの Location)、設定・キャッシュの場所
+xviewer/config.py     tkinter 非依存。config.json の読み書き (Resource、リソースごとの Location)、設定・キャッシュ・データの場所
 xviewer/appearance.py tkinter 非依存。外観 (system / light / dark) の判定と配色 (値は memo の tkui/theme.py と揃えている)
 xviewer/backends.py   tkinter 非依存。共通の View (list_dir / fetch / local_dir): LocalView、SSHView (ssh コマンド)、GitView
 xviewer/sshconn.py    tkinter 非依存。paramiko / SFTP の ParamikoView、接続の使い回し、ホスト鍵・パスワードの Interaction
 xviewer/gitrepo.py    tkinter 非依存。URL の判定、ls-remote でのブランチ一覧、bare clone、ls-tree / cat-file
-xviewer/opener.py     tkinter 非依存。テキスト判定、Markdown → HTML (行番号)、memo、関連付けアプリ
+xviewer/opener.py     tkinter 非依存。テキスト判定、Markdown → HTML (行番号、Mermaid)、memo、関連付けアプリ
 xviewer/proc.py       外部コマンドの実行 (run)、BackendError、Interaction
 xviewer/icons/        アイコン (PNG / SVG)。tools/make_icon.py で生成する
 xviewer.pyw           Windows でダブルクリック起動するランチャー
@@ -48,6 +48,7 @@ tests/                pytest
 - **GUI から呼ぶので、外部コマンドに端末で入力させない。** ssh は `BatchMode=yes`、git は `GIT_TERMINAL_PROMPT=0` (`gitrepo.git_env()`)。Windows では `proc.popen_kwargs()` でコンソール窓を出さない。
 - SSH は paramiko を優先する。paramiko が無いとき、`~/.ssh/config` に ProxyJump があるとき、`XVIEWER_SSH=openssh` のときは `SSHView` (ssh コマンド) を使う (`backends.ssh_view()`)。ホスト鍵は xviewer 専用の `known_hosts` (設定ディレクトリ) にだけ書く。パスワードはメモリ上にだけ持つ。
 - git は作業ツリーを作らない。キャッシュに `--bare --filter=blob:none` の clone を置く。ブランチの fetch はプロセスごとに 1 回で、F5 (`refresh`) で取り直す。
+- **Markdown の HTML で実行してよい script は、xviewer が head に置く nonce 付きのもの (mermaid.js と初期化) だけ。** CSP の `script-src` は nonce で絞っている。body の後に script を置かない (閉じていないタグに nonce を取られる。cbtks/memo#79)。
 - リモートのファイルはキャッシュ (`cache_dir()/files/...`) に元の名前で取り寄せてから開く。閲覧用で、書き戻しはしない。
 - 外部の Python パッケージは任意にとどめる。無いときの代わり (paramiko → ssh コマンド、markdown-it-py → Markdown を memo で開く) を残す。必須にするなら `README.md` と `requirements.txt` を揃える。
 - `Tk(className="xviewer")` で WM_CLASS を固定している。`make install` が入れる `.desktop` の `StartupWMClass=Xviewer` と対応していて、ドックへのピン止めに要る。変えるときは両方を揃える。

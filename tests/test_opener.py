@@ -82,7 +82,8 @@ def test_markdown_blocks_active_content():
     # head の並びは charset < base < CSP < title
     pos = [head.index(k) for k in ('<meta charset="utf-8">', "<base ", "Content-Security-Policy", "<title>")]
     assert pos == sorted(pos) and len(set(pos)) == 4
-    assert "default-src 'none'" in head and "script-src" not in head
+    # script-src は nonce 付きの script だけを許す (文書の <script> には nonce が無いので止まる)
+    assert "default-src 'none'" in head and "script-src 'nonce-" in head
     assert "base-uri 'none'" in head and "frame-ancestors" not in head
     body = _body(doc)
     assert not re.search(r"<(meta|base)", body, re.I)
@@ -181,12 +182,13 @@ LN_SAMPLE = (
 def test_line_numbers_off_is_unchanged():
     pytest.importorskip("markdown_it")
     for t in ("# T\n\n|a|b|\n|-|-|\n|1|2|\n\n~~x~~\n", LN_SAMPLE, "```python\nx = '<a>'\n```\n\n    y\n"):
-        a = opener.markdown_to_html(t, "t.md")
-        b = opener.markdown_to_html(t, "t.md", line_numbers=False)
+        # nonce は毎回変わるので固定して比べる
+        a = opener.markdown_to_html(t, "t.md", nonce="N")
+        b = opener.markdown_to_html(t, "t.md", line_numbers=False, nonce="N")
         assert a == b
         assert "xv-ln" not in a
         assert "<body>\n" in a
-        assert "xv-ln" not in opener.markdown_to_html_body(t)
+        assert "xv-ln" not in opener.markdown_to_html_parts(t)[0]
 
 
 def test_line_numbers_positions():
@@ -397,9 +399,11 @@ def test_have_markdown_it_false_when_import_fails(monkeypatch):
 
 def test_line_numbers_body_only():
     pytest.importorskip("markdown_it")
-    out = opener.markdown_to_html_body("# a\n\nb\n", line_numbers=True)
+    out, has_mermaid = opener.markdown_to_html_parts("# a\n\nb\n", line_numbers=True)
     assert "<h1>%sa</h1>" % ln(1) in out
     assert numbers(out) == [1, 3]
+    assert has_mermaid is False
+    assert opener.markdown_to_html_parts(MM)[1] is True
 
 
 def test_open_markdown_without_markdown_it_goes_to_memo(monkeypatch, tmp_path):
@@ -414,3 +418,209 @@ def test_open_markdown_without_markdown_it_goes_to_memo(monkeypatch, tmp_path):
     assert "markdown-it-py" in how and how.startswith("memo")
     assert spawned == [["memo", str(md)]]
     assert opened == []
+
+
+# --- Mermaid (#10) ---
+
+MM = "```mermaid\nA --> B\n```\n"
+
+
+def _csp(out):
+    m = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', out)
+    assert m, "CSP が無い"
+    return m.group(1)
+
+
+def test_mermaid_block():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md")
+    assert '<pre class="mermaid">A --&gt; B\n</pre>' in out
+    # 大文字でも図になる
+    out = opener.markdown_to_html(MM.replace("mermaid", "Mermaid"), "t.md")
+    assert '<pre class="mermaid">' in out
+
+
+def test_other_fence_unchanged():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html("```python\nx = 1\n```\n", "t.md")
+    assert '<code class="language-python">' in out
+    assert 'class="mermaid"' not in out
+
+
+def test_mermaid_script_once():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM + "\n" + MM, "t.md", mermaid_src="https://example.com/m.js", nonce="N")
+    assert out.count('<script nonce="N" src="https://example.com/m.js"></script>') == 1
+    assert out.count("mermaid.initialize") == 1
+    assert out.index("<script") < out.index("</head>")
+
+
+def test_mermaid_cdn_has_integrity():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", mermaid_src=opener.MERMAID_CDN)
+    assert 'integrity="%s"' % opener.MERMAID_CDN_INTEGRITY in out
+    assert 'crossorigin="anonymous"' in out
+
+
+def test_mermaid_file_uri_has_no_integrity():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", mermaid_src="file:///tmp/m.js")
+    assert "integrity" not in out
+    assert "crossorigin" not in out
+
+
+def test_no_mermaid_no_script():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html("# hi\n\n```python\nx\n```\n", "t.md")
+    assert "<script" not in out
+
+
+def test_mermaid_theme_follows_color_scheme():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", mermaid_src="file:///m.js", nonce="N")
+    init = re.search(r"<script nonce=\"N\">(if \(window\.mermaid\) mermaid\.initialize[^<]*)</script>", out).group(1)
+    assert "startOnLoad: true" in init
+    assert "prefers-color-scheme: dark" in init
+    assert '"dark"' in init and '"default"' in init
+
+
+def test_mermaid_local_path(isolated_dirs):
+    assert opener.mermaid_local_path() == isolated_dirs / "data" / "mermaid.min.js"
+
+
+def test_mermaid_src(isolated_dirs):
+    assert opener.mermaid_src() == opener.MERMAID_CDN
+    f = opener.mermaid_local_path()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("//")
+    assert opener.mermaid_src() == f.as_uri()
+    assert opener.mermaid_src().startswith("file://")
+
+
+def test_mermaid_src_default_in_document(isolated_dirs):
+    pytest.importorskip("markdown_it")
+    # mermaid_src を渡さなければ mermaid_src() の結果が使われる
+    assert opener.MERMAID_CDN in opener.markdown_to_html(MM, "t.md")
+    f = opener.mermaid_local_path()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("//")
+    out = opener.markdown_to_html(MM, "t.md")
+    assert 'src="%s"' % f.as_uri() in out
+    assert opener.MERMAID_CDN not in out
+
+
+def test_mermaid_nonce_cdn():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", mermaid_src=opener.MERMAID_CDN, nonce="N1")
+    assert ('<script nonce="N1" src="%s" integrity="%s" crossorigin="anonymous"></script>'
+            % (opener.MERMAID_CDN, opener.MERMAID_CDN_INTEGRITY)) in out
+    assert '<script nonce="N1">if (window.mermaid) mermaid.initialize(' in out
+    assert "script-src 'nonce-N1'" in _csp(out)
+
+
+def test_mermaid_nonce_local():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", mermaid_src="file:///m.js", nonce="N2")
+    assert '<script nonce="N2" src="file:///m.js"></script>' in out
+    assert '<script nonce="N2">if (window.mermaid) mermaid.initialize' in out
+    assert "integrity" not in out
+
+
+@pytest.mark.parametrize("bad", ["", 'a"b', "a b", "a'b", "a<b>", "a;b", "a\nb"])
+def test_invalid_nonce_raises(bad):
+    pytest.importorskip("markdown_it")
+    with pytest.raises(ValueError):
+        opener.markdown_to_html(MM, "t.md", nonce=bad)
+
+
+def test_nonce_random_when_omitted():
+    pytest.importorskip("markdown_it")
+    a = opener.markdown_to_html(MM, "t.md")
+    b = opener.markdown_to_html(MM, "t.md")
+    na = re.search(r"script-src 'nonce-([^']+)'", a).group(1)
+    nb = re.search(r"script-src 'nonce-([^']+)'", b).group(1)
+    assert na and nb and na != nb
+    assert 'nonce="%s"' % na in a
+    assert a != b
+
+
+def test_document_script_has_no_nonce():
+    pytest.importorskip("markdown_it")
+    text = "```mermaid\nA\n```\n\n<script>alert(1)</script>\n"
+    out = opener.markdown_to_html(text, "t.md", mermaid_src="file:///m.js", nonce="N3")
+    assert "<script>alert(1)</script>" in out  # 文書の script はそのまま (CSP が止める)
+    scripts = re.findall(r"<script[^>]*>", out)
+    assert scripts.count('<script nonce="N3">') == 1
+    assert [s for s in scripts if "nonce" not in s] == ["<script>"]
+
+
+def test_head_order_mermaid():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", Path("/tmp/x"), nonce="N")
+    head = _head(out)
+    keys = ('<meta charset="utf-8">', "<base ", "Content-Security-Policy",
+            '<script nonce="N" src=', '<script nonce="N">if (window.mermaid) mermaid.initialize', "<title>")
+    pos = [head.index(k) for k in keys]
+    assert pos == sorted(pos)
+    assert len(set(pos)) == len(keys)
+
+
+# 文書が閉じていないタグで終わっても、xviewer の script は文書の前 (head) にあるので、
+# nonce が文書に取り込まれない
+@pytest.mark.parametrize("tail", [
+    '<script src="https://evil.example/x.js" a=',
+    "<script",
+    "<script a=",
+    '<img a="',
+    "<!--",
+    "<textarea>",
+])
+def test_mermaid_script_before_document(tail):
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM + "\n" + tail, "t.md", nonce="N")
+    assert out.count('nonce="N"') == 2
+    body_start = out.index("<body")
+    assert all(m.start() < body_start for m in re.finditer('nonce="N"', out))
+    assert "nonce" not in _body(out)
+
+
+def test_no_script_after_head():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", nonce="N")
+    assert out.endswith("</body></html>\n")
+    after_head = out.split("</head>")[1]
+    assert "mermaid.initialize" not in after_head
+    assert "mermaid.min.js" not in after_head
+    assert "<script src=" not in after_head
+
+
+def test_line_numbers_mermaid_unchanged():
+    pytest.importorskip("markdown_it")
+    text = "x\n\n" + MM
+    plain = opener.markdown_to_html(text, "t.md", nonce="N")
+    out = opener.markdown_to_html(text, "t.md", line_numbers=True, nonce="N")
+    pre = '<pre class="mermaid">A --&gt; B\n</pre>'
+    assert pre in plain
+    assert '<div class="xv-ln-block">%s%s\n</div>' % (ln(3), pre) in out
+    assert numbers(_body(out)) == [1, 3]
+    assert out.count("mermaid.initialize") == 1
+
+
+def test_line_numbers_blockquote_starting_with_mermaid():
+    pytest.importorskip("markdown_it")
+    assert nums("\n> ```mermaid\n> A\n> ```\n") == [2]
+
+
+def test_mermaid_initialize_guarded():
+    # mermaid.js を読めないときに ReferenceError にならないよう、あるときだけ初期化する
+    pytest.importorskip("markdown_it")
+    doc = opener.markdown_to_html("```mermaid\nA\n```\n", "t.md", nonce="N")
+    assert '<script nonce="N">if (window.mermaid) mermaid.initialize(' in doc
+
+
+def test_mermaid_src_default_can_be_replaced(monkeypatch):
+    # 既定の mermaid.js の場所は、呼ぶときに opener.mermaid_src() から引く
+    pytest.importorskip("markdown_it")
+    monkeypatch.setattr(opener, "mermaid_src", lambda: "file:///x/m.js")
+    doc = opener.markdown_to_html("```mermaid\nA\n```\n", "t.md", nonce="N")
+    assert '<script nonce="N" src="file:///x/m.js"></script>' in doc
