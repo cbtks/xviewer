@@ -278,3 +278,37 @@ def test_menu_indicator_visible_in_dark(root, monkeypatch):
     app.set_appearance("light")
     assert all(str(m.cget("selectcolor")) == LIGHT["bar_fg"] for m in app.menus)
     app.quit()
+
+
+def test_system_check_failure_keeps_appearance(root, monkeypatch):
+    """追従中に OS の判定が一時的に失敗 (None) しても、ダークからライトに戻さない。"""
+    app, _ = _make_app(root, monkeypatch, "system", system_dark=True)
+    assert app.dark is True
+    app._on_system_dark(None)
+    assert app.dark is True
+    app.quit()
+
+
+def test_choose_system_does_not_block(root, monkeypatch):
+    """「システムに合わせる」を選んでも Tk のスレッドで判定を待たず、別スレッドの結果で追従する。"""
+    import threading
+
+    from xviewer import app as appmod
+
+    app, state = _make_app(root, monkeypatch, "light", system_dark=True)
+    assert app.dark is False
+    calls = []
+    main = threading.current_thread()
+
+    def check():
+        calls.append(threading.current_thread() is main)
+        return state["dark"]
+
+    monkeypatch.setattr(appmod, "system_prefers_dark", check)
+    monkeypatch.setattr(appmod, "APPEARANCE_POLL_MS", 50)
+    app.set_appearance("system")
+    assert app.dark is True  # 起動時に取れた値 (True) ですぐに切り替わる
+    state["dark"] = False
+    assert _pump(root, lambda: app.dark is False)
+    assert calls and not any(calls)  # 判定はすべて別スレッド
+    app.quit()

@@ -168,6 +168,7 @@ class App:
         self._appearance_q: queue.Queue = queue.Queue()
         self._appearance_checking = False
         self._appearance_job = None
+        self._system_dark = None  # 最後に取れた OS の明暗 (True / False)。取れていなければ None
 
         root.title("xviewer")
         root.geometry(cfg.geometry or "1000x650")
@@ -180,7 +181,9 @@ class App:
         self.var_appearance = tk.StringVar(value=cfg.appearance)
 
         self._build_menu()
-        self._apply_dark(resolve_dark(cfg.appearance, system_prefers_dark()))
+        # 起動時の判定だけは Tk のスレッドで待つ (普通は数十ミリ秒。以後は _appearance_tick が別スレッドで調べる)
+        self._system_dark = system_prefers_dark()
+        self._apply_dark(resolve_dark(cfg.appearance, self._system_dark))
         self._build_body()
         self._populate_resources()
         self.root.after(50, self._poll)
@@ -289,8 +292,13 @@ class App:
         """外観 (system / light / dark) を切り替えて保存する。"""
         self.cfg.appearance = normalize_appearance(value)
         self.var_appearance.set(self.cfg.appearance)
-        self._apply_dark(resolve_dark(self.cfg.appearance, system_prefers_dark()))
+        # OS の判定は Tk のスレッドで待たない。最後に取れた値で切り替え、すぐに別スレッドで調べ直す
+        self._apply_dark(resolve_dark(self.cfg.appearance, self._system_dark))
         self._schedule_save()
+        if self.cfg.appearance == "system":
+            if self._appearance_job:
+                self.root.after_cancel(self._appearance_job)
+            self._appearance_tick()
 
     def _color_menus(self):
         """メニューに配色を当てる。"""
@@ -303,6 +311,7 @@ class App:
         self.palette = pal = palette(self.dark)
         self.root.configure(bg=pal["bar_bg"])
         apply_ttk_style(self.root, pal)
+        # apply_ttk_style の tk_setPalette はメニューも塗り直すので、必ずその後でメニューの色を当てる
         self._color_menus()
         set_title_bar_dark(self.root, self.dark)
         if self._status_error and hasattr(self, "status_label"):
@@ -336,6 +345,9 @@ class App:
 
     def _on_system_dark(self, value):
         """判定結果 (True / False / None) を受け取る。Tk のスレッドで呼ぶ。"""
+        if value is None:
+            return  # 一時的に判定できなかった (gsettings のタイムアウトなど)。今の外観を保つ
+        self._system_dark = bool(value)
         if self.cfg.appearance != "system":
             return  # 判定中に利用者が選び直した
         dark = resolve_dark("system", value)
