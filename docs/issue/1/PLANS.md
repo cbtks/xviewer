@@ -336,7 +336,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - 作業: `main` との差分をレビューする。指摘は修正するか、採らない理由を進捗ログに記録する
 - 完了条件: 未対応の指摘が無い。修正した場合は S6 をやり直して全件 PASS
 
-### S9. ドキュメント  [~] 実行中
+### S9. ドキュメント  [x] 完了
 - 担当: general-purpose
 - 依存: S8
 - 対象: `README.md`、`CLAUDE.md`
@@ -353,7 +353,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
     - 「守ること」に「色は `appearance.palette()` から引き、直接書かない。配色の値は memo (`tkui/theme.py`) と揃える」を足す
 - 完了条件: 記載が実装と一致している (メニュー名、設定の値、判定の順番、追従の間隔)
 
-### S10. PR の作成  [ ] 未着手
+### S10. PR の作成  [~] 実行中
 - 担当: メイン
 - 依存: S9
 - 作業:
@@ -396,6 +396,7 @@ xviewer と同じ tkinter の作りなのは Windows 版なので、こちらに
 - 2026-11-28 S7: 利用者の確認で 2 点の指摘 → S4 の範囲で修正。(1) ダークで外観メニューのラジオボタンの印が黒く見づらい → メニューに selectcolor=bar_fg を当てる。(2) Windows でプルダウンが黒い (memo は白) → tk_setPalette が塗ったメニューを Windows では OS の色 (SystemMenu など) に戻す (menu_colors())。追従と Windows のタイトルバーは OK。テスト 2 件追加、make test 58 passed
 - 2026-11-28 S7: 利用者が修正後の 2 点 (Linux のメニューの印、Windows のプルダウン) を確認し、見た目を了承
 - 2026-11-28 S8: /code-review の指摘 8 件。修正 2 件: (1) 追従中に判定が None (gsettings のタイムアウトなど) だとダーク→ライトに戻る → None は無視して今の外観を保つ。(2) 外観で「システムに合わせる」を選ぶと Tk のスレッドで gsettings を待つ → 最後に取れた値で切り替え、すぐに別スレッドで調べ直す (起動時だけは同期。未決事項 5 のとおり)。テスト 2 件追加、make test 60 passed。tk_setPalette の後にメニューの色を当てる順序の注意をコメントに追加。見送り: messagebox など他のダイアログの Windows タイトルバー (messagebox は OS のダイアログで変えられない。S11 で issue 化を確認)、切り替え時のタイトルバーの再描画 (利用者が Windows で OK を確認済み)、未使用の ttk ウィジェットのスタイル (使っていないため)、ライトでの remote アイコンの色の変更 (S7 で了承済み)、ドキュメント (S9 で対応)
+- 2026-11-28 S9: README.md (使い方に「表示 → 外観」、構成に appearance.py)、CLAUDE.md (構成、守ること、設定ファイルの appearance) を更新。構成の一覧の桁を appearance.py に合わせて揃え直した
 
 ## 改訂履歴
 

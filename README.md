@@ -45,6 +45,12 @@ Windows では `xviewer.pyw` をダブルクリックしても起動できます
   - その他のテキスト: `memo` に渡す (設定 → 「テキストを開くコマンド」で変更可。`{file}` がファイルのパスに置き換わる)
   - テキスト以外: 拡張子に関連付けられたアプリで開く (Windows は `os.startfile`、Linux は `xdg-open`)
 - 最後に選んでいたフォルダ (git はブランチも) をリソースごとに記憶し、次に選んだときにそこまで開きます。
+- 「表示」→「外観」で配色を選べます。「システムに合わせる」(既定)、「ライト」、「ダーク」。選ぶとすぐ切り替わり、次回以降も保たれます。
+  - 「システムに合わせる」は OS の設定に従い、起動中に OS 側を切り替えても 2 秒ほどで追従します。
+    Windows は「アプリのモード」(設定 → 個人用設定 → 色)。Linux は環境変数 `GTK_THEME`、GNOME の `color-scheme`、GTK テーマ名 (`dark` を含むか) の順に調べます。判定できないときはライトです。
+  - Windows のメニュー バーと確認のダイアログは OS が描くので、ダークでも明るいままです (プルダウン メニューも OS の色)。
+    タイトル バーはダークに合わせます。Linux のタイトル バーはウィンドウ マネージャーの設定に従います。
+  - Markdown のプレビュー (ブラウザ) は外観の設定に関係なく、ブラウザ側の設定に従います。
 - F5 で再読み込み (git は最新を取得し直す)。「表示」メニューで隠しファイルの表示を切り替えられます。
 
 SSH や git のファイルは手元のキャッシュに取り寄せてから開きます。開いた先で編集しても元には反映されません (閲覧用)。
@@ -84,12 +90,13 @@ make check     # 構文確認
 構成:
 
 ```
-xviewer/app.py       メインウィンドウ (リソース一覧、ファイル ツリー、非同期実行)
-xviewer/dialogs.py   リソースの追加・編集ダイアログ
-xviewer/config.py    設定の読み書き (リソース、リソースごとの最後の位置)
-xviewer/backends.py  ローカル / SSH (ssh コマンド) / git の読み出し (共通の list_dir / fetch)
-xviewer/sshconn.py   SSH (paramiko / SFTP)
-xviewer/gitrepo.py   git (URL の判定、ブランチ一覧、bare clone、ls-tree / cat-file)
-xviewer/opener.py    ファイルを開く (Markdown → HTML、memo、関連付けアプリ)
-xviewer/proc.py      外部コマンドの実行
+xviewer/app.py        メインウィンドウ (リソース一覧、ファイル ツリー、非同期実行)
+xviewer/dialogs.py    リソースの追加・編集ダイアログ
+xviewer/config.py     設定の読み書き (リソース、リソースごとの最後の位置、外観)
+xviewer/appearance.py 外観の判定 (システム / ライト / ダーク) と配色
+xviewer/backends.py   ローカル / SSH (ssh コマンド) / git の読み出し (共通の list_dir / fetch)
+xviewer/sshconn.py    SSH (paramiko / SFTP)
+xviewer/gitrepo.py    git (URL の判定、ブランチ一覧、bare clone、ls-tree / cat-file)
+xviewer/opener.py     ファイルを開く (Markdown → HTML、memo、関連付けアプリ)
+xviewer/proc.py       外部コマンドの実行
 ```
