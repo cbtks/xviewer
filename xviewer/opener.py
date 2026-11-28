@@ -1,6 +1,6 @@
 """ファイルを開く処理。
 
-  - Markdown           → HTML に変換してブラウザで開く
+  - Markdown           → HTML に変換してブラウザで開く (markdown-it-py が無いときは memo へ渡す)
   - その他のテキスト   → memo コマンドへ渡す
   - テキスト以外       → 拡張子に関連付けられたアプリで開く (Windows は os.startfile)
 """
@@ -116,53 +116,241 @@ def decode_text(data: bytes) -> str:
     return data.decode("utf-8", "replace")
 
 
-def markdown_to_html_body(text: str) -> str:
-    """使える変換器を順に試す: markdown-it-py → Python-Markdown → 変換せず <pre>。"""
-    try:
-        from markdown_it import MarkdownIt
+# 行番号を付けるとき (line_numbers=True) に CSS の後に足す。memo の preview.py と同じ作り
+# 番号の line-height のフォールバック 2.2 は、本文の 1.65 を番号の 0.75rem で割った値 (1.65 / 0.75)
+LN_CSS = """
+body.xv-ln-on { padding-left: 4.5em; }
+.xv-ln-block { position: relative; }
+/* 番号の行の高さを、置き場所 (親) の行の高さに揃える。lh が使えなければ 1.65 行 */
+.xv-ln { position: absolute; right: 100%; margin-right: 0.9rem;
+         font-family: monospace, monospace; font-size: 0.75rem; font-weight: normal;
+         font-style: normal; line-height: 2.2; line-height: 1lh; color: #888;
+         white-space: pre; text-align: right; }
+/* 区切り線は高さがほぼ無いので、番号の中ほどを線に合わせる */
+.xv-ln-block:has(> hr) > .xv-ln { top: -0.8rem; }
+@media (prefers-color-scheme: dark) {
+  .xv-ln { color: #999; }
+}
+@media print {
+  .xv-ln { color: #666; }
+}
+"""
 
-        md = MarkdownIt("commonmark", {"html": True, "linkify": False}).enable(["table", "strikethrough"])
+
+def have_markdown_it() -> bool:
+    """markdown-it-py を import できるか。見つかっても壊れている (依存が無いなど) ときは偽にして memo へ回す。"""
+    try:
+        import markdown_it  # noqa: F401
+    except (ImportError, ValueError):
+        return False
+    return True
+
+
+def _ln(n: int) -> str:
+    # 区切りの空白は span の中に入れる (外に置くと、番号が absolute のため空白が畳まれる)
+    return '<span class="xv-ln">%d </span>' % n
+
+
+# 何も表示しない生の HTML (コメントだけ、閉じタグだけ) には番号を付けない
+_SILENT_HTML = re.compile(r"\A\s*(?:<!--.*?-->\s*|</[A-Za-z][^>]*>\s*)+\Z", re.S)
+
+
+def _used(env: dict, n: int) -> None:
+    """番号 n をブロックの中に出したことを記録する。"""
+    env.setdefault("xv_ln_used", set()).add(n)
+
+
+def _number_code(out: str, content: str, first: int) -> str:
+    """既定の描画 out (<pre><code…>エスケープした content</code></pre>) の
+    コードの各行の先頭に、first から始まる番号を入れる。"""
+    from markdown_it.common.utils import escapeHtml
+
+    escaped = escapeHtml(content)
+    tail = escaped + "</code></pre>\n"
+    if not out.endswith(tail):
+        return out
+    lines = escaped.split("\n")
+    last = len(lines) - 1 if lines[-1] == "" else len(lines)
+    for i in range(last):
+        lines[i] = _ln(first + i) + lines[i]
+    return out[:len(out) - len(tail)] + "\n".join(lines) + "</code></pre>\n"
+
+
+_CONTAINERS = ("blockquote_open", "bullet_list_open", "ordered_list_open", "list_item_open")
+
+
+def _lead(tokens, i: int, j: int):
+    """ブロック tokens[i:j] で最初に中身を表示するトークン (入れ子の入れ物と、
+    何も表示しない生の HTML を飛ばす)。無ければ None。"""
+    for t in tokens[i:j]:
+        if t.type in _CONTAINERS:
+            continue
+        if t.type == "html_block" and _SILENT_HTML.match(t.content):
+            continue
+        return t if t.nesting != -1 else None
+    return None
+
+
+def _mark_line_numbers(tokens) -> None:
+    """番号を要素の中に入れるトークンの meta["xv_ln"] に開始行 (1 始まり) を入れる。"""
+    stack: list[str] = []
+    for i, tok in enumerate(tokens):
+        if tok.type == "list_item_open" and tok.map:
+            nxt = tokens[i + 1] if i + 1 < len(tokens) else None
+            start = tok.map[0]
+            # 1 行目が空の項目 ("-" だけの行) は、中身の始まる行にする
+            if nxt is not None and nxt.map and nxt.map[0] > start:
+                start = nxt.map[0]
+            first = nxt if nxt is not None and nxt.map and nxt.map[0] == start else None
+            if first is None:
+                tok.meta["xv_ln"] = start + 1
+            elif first.type in ("paragraph_open", "heading_open") and not first.hidden:
+                # 緩いリストの段落と見出しは、要素の中の先頭に入れる
+                first.meta["xv_ln"] = start + 1
+            elif first.type in _CONTAINERS or first.type == "fence":
+                # 入れ子のリスト・引用は中で番号を付ける。コードは ``` の行に付けない
+                pass
+            else:
+                tok.meta["xv_ln"] = start + 1
+        elif (tok.type in ("paragraph_open", "heading_open") and tok.map
+              and stack and stack[-1] == "blockquote_open"):
+            tok.meta["xv_ln"] = tok.map[0] + 1
+        elif tok.level == 0 and tok.type in ("heading_open", "paragraph_open") and tok.map:
+            # div の直下に置くと、コピーで番号の後が改行になるため要素の中に入れる
+            tok.meta["xv_ln"] = tok.map[0] + 1
+        if tok.nesting == 1:
+            stack.append(tok.type)
+        elif tok.nesting == -1:
+            stack.pop()
+
+
+def _render_numbered(md, tokens, env: dict) -> str:
+    """トップレベルのブロックごとに描いて <div class="xv-ln-block"> で包む。"""
+    _mark_line_numbers(tokens)
+    parts: list[str] = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        j = i + 1
+        if tok.nesting == 1:
+            depth = 1
+            while depth:
+                depth += tokens[j].nesting
+                j += 1
+        env["xv_ln_used"] = set()
+        inner = md.renderer.render(tokens[i:j], md.options, env)
+        if not tok.map:
+            parts.append(inner)
+        elif tok.type == "html_block":
+            # 生の HTML は div で包まない (<details> などの開きタグだけのブロックが
+            # div の終わりで閉じられてしまう)。番号は高さの無い div に入れて前に置く
+            if not _SILENT_HTML.match(tok.content):
+                parts.append('<div class="xv-ln-block">%s</div>\n' % _ln(tok.map[0] + 1))
+            parts.append(inner)
+        else:
+            # div の直下の番号は、最初に中身を表示する要素の行にする
+            # ("-" だけの行や、コメントだけの行には付けない)
+            lead = _lead(tokens, i, j)
+            n = lead.map[0] + 1 if lead is not None and lead.map else tok.map[0] + 1
+            if n in env["xv_ln_used"] or (lead is not None and lead.type == "fence"):
+                # 中の要素が同じ番号を持つなら、div の直下には出さない。
+                # コードブロックの ``` の行には番号を付けない (引用の先頭のコードも)
+                parts.append('<div class="xv-ln-block">%s</div>\n' % inner)
+            else:
+                parts.append('<div class="xv-ln-block">%s%s</div>\n' % (_ln(n), inner))
+        i = j
+    return "".join(parts)
+
+
+def markdown_to_html_body(text: str, *, line_numbers: bool = False) -> str:
+    """markdown-it-py で HTML の本文にする。無いときは ImportError (呼ぶ前に have_markdown_it() で確かめる)。
+    line_numbers が真なら、元の Markdown の行番号を各ブロックの左に入れる。"""
+    from markdown_it import MarkdownIt
+
+    md = MarkdownIt("commonmark", {"html": True, "linkify": False}).enable(["table", "strikethrough"])
+    if not line_numbers:
         return md.render(text)
-    except ImportError:
-        pass
-    try:
-        import markdown
+    default_fence = md.renderer.rules.get("fence") or md.renderer.fence
+    default_code_block = md.renderer.rules.get("code_block") or md.renderer.code_block
 
-        return markdown.markdown(text, extensions=["extra", "sane_lists", "toc"])
-    except ImportError:
-        pass
-    return f"<pre>{html.escape(text)}</pre>"
+    def fence(self, tokens, idx, options, env):
+        tok = tokens[idx]
+        out = default_fence(tokens, idx, options, env)
+        if tok.map:
+            # ``` の次の行からコードの行を数える
+            new = _number_code(out, tok.content, tok.map[0] + 2)
+            if new != out:
+                _used(env, tok.map[0] + 2)
+            out = new
+        return out
+
+    def code_block(self, tokens, idx, options, env):
+        tok = tokens[idx]
+        out = default_code_block(tokens, idx, options, env)
+        if tok.map:
+            new = _number_code(out, tok.content, tok.map[0] + 1)
+            if new != out:
+                _used(env, tok.map[0] + 1)
+            out = new
+        return out
+
+    def with_ln(self, tokens, idx, options, env):
+        s = self.renderToken(tokens, idx, options, env)
+        n = tokens[idx].meta.get("xv_ln")
+        if not n:
+            return s
+        _used(env, n)
+        return s + _ln(n)
+
+    md.add_render_rule("fence", fence)
+    md.add_render_rule("code_block", code_block)
+    for name in ("list_item_open", "paragraph_open", "heading_open"):
+        md.add_render_rule(name, with_ln)
+    env: dict = {}
+    return _render_numbered(md, md.parse(text, env), env)
 
 
 # 他人のリポジトリやリモートの Markdown を file:// のページとして開くので、埋め込まれた HTML の
 # スクリプト・iframe・object・外部への通信・フォーム送信を CSP で禁じる。画像と埋め込みの style だけ許す。
+# frame-ancestors は <meta> の CSP では無視されるので入れない
 CSP = ("default-src 'none'; img-src * data: file:; style-src 'unsafe-inline'; "
-       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+       "base-uri 'none'; form-action 'none'")
 
-# CSP では止められない <meta http-equiv="refresh"> と、相対リンクの基準を変える <base> は取り除く
-_ACTIVE_TAGS = re.compile(r"<\s*(?:meta|base)\b[^>]*>", re.IGNORECASE)
+# CSP では止められない <meta http-equiv="refresh"> と、相対リンクの基準を変える <base> は、
+# 開始の < だけを &lt; に置き換えて文字にする。
+# - タグごと取り除くと、<me<meta>ta ...> のように前後がつながって新しいタグができる。
+# - HTML のタグ名は空白、/、> か文書の終わりで切れるので、閉じていないタグも対象にする。
+# - <metadata> などタグ名が続くものは別のタグなので残す。
+# - 生テキストの要素 (<style>、<xmp> など) の中のタグも文字になるので、すべて置き換えてよい。
+_ACTIVE_START = re.compile(r"<(?=(?:meta|base)(?:[\s/>]|\Z))", re.IGNORECASE)
 
 
 def sanitize_body(body: str) -> str:
-    return _ACTIVE_TAGS.sub("", body)
+    return _ACTIVE_START.sub("&lt;", body)
 
 
-def markdown_to_html(text: str, title: str, base_dir: Path | None = None) -> str:
+def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, line_numbers: bool = False) -> str:
     base = f'<base href="{html.escape(base_dir.as_uri().rstrip("/") + "/")}">' if base_dir else ""
-    # CSP は head の先頭に置く (それより前の要素には効かないため)
+    css = CSS + LN_CSS if line_numbers else CSS
+    body_attr = ' class="xv-ln-on"' if line_numbers else ""
+    # charset、xviewer 自身の <base>、CSP の順に置く。<base> を CSP より前に置くので、
+    # base-uri 'none' に拒否されない。文書の中の <base> は 2 つ目以降になり、仕様で無視される。
+    # CSP は文書の <meta> より前にあればよい (本文の <meta> は sanitize_body が文字にする)
     return (
         "<!doctype html>\n<html><head>"
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
         '<meta charset="utf-8">'
+        f"{base}"
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{html.escape(title)}</title>{base}<style>{CSS}</style></head>\n"
-        f"<body>\n{sanitize_body(markdown_to_html_body(text))}\n</body></html>\n"
+        f"<title>{html.escape(title)}</title><style>{css}</style></head>\n"
+        f"<body{body_attr}>\n"
+        f"{sanitize_body(markdown_to_html_body(text, line_numbers=line_numbers))}\n</body></html>\n"
     )
 
 
-def open_markdown(path: Path, base_dir: Path | None = None) -> Path:
+def open_markdown(path: Path, base_dir: Path | None = None, *, line_numbers: bool = False) -> Path:
     data = path.read_bytes()
-    doc = markdown_to_html(decode_text(data), path.name, base_dir)
+    doc = markdown_to_html(decode_text(data), path.name, base_dir, line_numbers=line_numbers)
     h = hashlib.sha1(str(path.resolve()).encode("utf-8")).hexdigest()[:16]
     out = cache_dir() / "html" / h / (path.stem + ".html")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -216,10 +404,14 @@ def open_with_associated_app(path: Path) -> None:
         _spawn(["xdg-open", str(path)])
 
 
-def open_file(path: Path, *, memo_command: str = "memo", base_dir: Path | None = None) -> str:
+def open_file(path: Path, *, memo_command: str = "memo", base_dir: Path | None = None,
+              md_line_numbers: bool = True) -> str:
     """種類に応じて開く。何で開いたかを返す (ステータス表示用)。"""
     if is_markdown(path.name):
-        open_markdown(path, base_dir)
+        if not have_markdown_it():
+            # 代わりの変換は持たない。テキストとして memo へ渡す
+            return f"{send_to_memo(path, memo_command)} (markdown-it-py が無いため)"
+        open_markdown(path, base_dir, line_numbers=md_line_numbers)
         return "ブラウザ"
     if is_text_file(path):
         return send_to_memo(path, memo_command)

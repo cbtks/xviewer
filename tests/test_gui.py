@@ -251,6 +251,26 @@ def test_appearance_menu(root, monkeypatch):
     app.quit()
 
 
+def test_markdown_line_numbers_menu(root, monkeypatch):
+    app, _ = _make_app(root, monkeypatch, "system")
+    saved = []
+    monkeypatch.setattr(app, "_schedule_save", lambda: saved.append(1))
+    bar = root.nametowidget(root.cget("menu"))
+    top = {bar.entrycget(i, "label"): i for i in range(bar.index("end") + 1)
+           if bar.type(i) == "cascade"}
+    view = root.nametowidget(bar.entrycget(top["表示"], "menu"))
+    idx = [i for i in range(view.index("end") + 1)
+           if view.type(i) == "checkbutton"
+           and view.entrycget(i, "label") == "Markdown に行番号を付ける"]
+    assert len(idx) == 1
+    assert app.cfg.markdown_line_numbers is True and app.var_md_ln.get() is True
+    view.invoke(idx[0])
+    assert app.cfg.markdown_line_numbers is False and saved == [1]
+    view.invoke(idx[0])
+    assert app.cfg.markdown_line_numbers is True and saved == [1, 1]
+    app.quit()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外の動作")
 def test_title_bar_dark_noop_off_windows(root):
     from xviewer.app import set_title_bar_dark

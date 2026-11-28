@@ -31,7 +31,7 @@ xviewer/appearance.py tkinter 非依存。外観 (system / light / dark) の判�
 xviewer/backends.py   tkinter 非依存。共通の View (list_dir / fetch / local_dir): LocalView、SSHView (ssh コマンド)、GitView
 xviewer/sshconn.py    tkinter 非依存。paramiko / SFTP の ParamikoView、接続の使い回し、ホスト鍵・パスワードの Interaction
 xviewer/gitrepo.py    tkinter 非依存。URL の判定、ls-remote でのブランチ一覧、bare clone、ls-tree / cat-file
-xviewer/opener.py     tkinter 非依存。テキスト判定、Markdown → HTML、memo、関連付けアプリ
+xviewer/opener.py     tkinter 非依存。テキスト判定、Markdown → HTML (行番号)、memo、関連付けアプリ
 xviewer/proc.py       外部コマンドの実行 (run)、BackendError、Interaction
 xviewer/icons/        アイコン (PNG / SVG)。tools/make_icon.py で生成する
 xviewer.pyw           Windows でダブルクリック起動するランチャー
@@ -49,14 +49,14 @@ tests/                pytest
 - SSH は paramiko を優先する。paramiko が無いとき、`~/.ssh/config` に ProxyJump があるとき、`XVIEWER_SSH=openssh` のときは `SSHView` (ssh コマンド) を使う (`backends.ssh_view()`)。ホスト鍵は xviewer 専用の `known_hosts` (設定ディレクトリ) にだけ書く。パスワードはメモリ上にだけ持つ。
 - git は作業ツリーを作らない。キャッシュに `--bare --filter=blob:none` の clone を置く。ブランチの fetch はプロセスごとに 1 回で、F5 (`refresh`) で取り直す。
 - リモートのファイルはキャッシュ (`cache_dir()/files/...`) に元の名前で取り寄せてから開く。閲覧用で、書き戻しはしない。
-- 外部の Python パッケージは任意にとどめる。無いときの代わり (paramiko → ssh コマンド、markdown-it-py → Python-Markdown → `<pre>`) を残す。必須にするなら `README.md` と `requirements.txt` を揃える。
+- 外部の Python パッケージは任意にとどめる。無いときの代わり (paramiko → ssh コマンド、markdown-it-py → Markdown を memo で開く) を残す。必須にするなら `README.md` と `requirements.txt` を揃える。
 - `Tk(className="xviewer")` で WM_CLASS を固定している。`make install` が入れる `.desktop` の `StartupWMClass=Xviewer` と対応していて、ドックへのピン止めに要る。変えるときは両方を揃える。
 - 色は `appearance.palette()` から引き、直接書かない。配色の値は memo (`tkui/theme.py`) と揃える。`tk_setPalette` はメニューも塗り直すので、メニューの色 (`menu_colors()`) はその後に当てる。Windows のメニューは OS の色のままにする。
 - 画面の文言、エラーメッセージ、コメント、ドキュメントは日本語。
 
 ## 設定ファイル
 
-`config.json` (Linux は `~/.config/xviewer/`、Windows は `%APPDATA%\xviewer\`) の項目: `resources` (id、type = local / ssh / git、name、path、host、port、url)、`locations` (リソースの id → 最後のフォルダの `path`、git は `branch` も)、`show_hidden`、`appearance` (`system` / `light` / `dark`。不明な値は `system`)、`memo_command` (`{file}` がパスに置き換わる。無ければ末尾に付ける)、`geometry`、`sash`。保存は一時ファイルに書いてから置き換える。項目を足すときは `Config.load()` / `save()` と `tests/test_config.py` を揃える。
+`config.json` (Linux は `~/.config/xviewer/`、Windows は `%APPDATA%\xviewer\`) の項目: `resources` (id、type = local / ssh / git、name、path、host、port、url)、`locations` (リソースの id → 最後のフォルダの `path`、git は `branch` も)、`show_hidden`、`markdown_line_numbers` (bool、既定 true。bool 以外は true)、`appearance` (`system` / `light` / `dark`。不明な値は `system`)、`memo_command` (`{file}` がパスに置き換わる。無ければ末尾に付ける)、`geometry`、`sash`。保存は一時ファイルに書いてから置き換える。項目を足すときは `Config.load()` / `save()` と `tests/test_config.py` を揃える。
 
 ## コミットと push
 

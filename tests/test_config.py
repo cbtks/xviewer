@@ -19,6 +19,7 @@ def test_roundtrip(isolated_dirs):
     cfg.show_hidden = True
     cfg.memo_command = "memo --new {file}"
     cfg.appearance = "dark"
+    cfg.markdown_line_numbers = False
     cfg.save()
 
     cfg2 = Config().load()
@@ -29,6 +30,7 @@ def test_roundtrip(isolated_dirs):
     assert cfg2.show_hidden is True
     assert cfg2.memo_command == "memo --new {file}"
     assert cfg2.appearance == "dark"
+    assert cfg2.markdown_line_numbers is False
 
 
 def test_unknown_appearance_falls_back_to_system(isolated_dirs):
@@ -74,3 +76,14 @@ def test_unknown_type_rejected():
 def test_display_name():
     assert Resource(type="ssh", host="h", path="").display_name() == "h:~"
     assert Resource(type="local", name="N", path="/p").display_name() == "N"
+
+
+@pytest.mark.parametrize("value", ["missing", "yes", 1, None])
+def test_markdown_line_numbers_defaults_to_true(isolated_dirs, value):
+    """項目が無いときと bool 以外の値のときは True になる。"""
+    import json
+
+    isolated_dirs.mkdir(parents=True, exist_ok=True)
+    data = {} if value == "missing" else {"markdown_line_numbers": value}
+    (isolated_dirs / "config.json").write_text(json.dumps(data), encoding="utf-8")
+    assert Config().load().markdown_line_numbers is True
