@@ -11,6 +11,7 @@ import hashlib
 import html
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from .config import cache_dir
+from .config import cache_dir, data_dir
 
 MARKDOWN_EXTS = {".md", ".markdown", ".mdown", ".mkd", ".mkdn"}
 
@@ -137,6 +138,33 @@ body.xv-ln-on { padding-left: 4.5em; }
 """
 
 
+# Mermaid.js。ローカルの data_dir()/mermaid.min.js があればそれを使い、無ければ CDN から取る。
+# 値は memo (preview.py) と同じ。CDN のときだけ SRI (integrity) を付ける
+MERMAID_CDN = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"
+MERMAID_CDN_INTEGRITY = "sha384-rbtjAdnIQE/aQJGEgXrVUlMibdfTSa4PQju4HDhN3sR2PmaKFzhEafuePsl9H/9I"
+
+
+def mermaid_local_path() -> Path:
+    return data_dir() / "mermaid.min.js"
+
+
+def mermaid_src() -> str:
+    """mermaid.js の場所。ローカルにファイルがあれば file:// の URI、無ければ CDN の URL。"""
+    p = mermaid_local_path()
+    if p.is_file():
+        return p.as_uri()
+    return MERMAID_CDN
+
+
+_default_mermaid_src = mermaid_src  # markdown_to_html の引数 mermaid_src に隠れるため別名を持つ
+
+
+def _is_mermaid(tok) -> bool:
+    """コードブロックの言語が mermaid か (大文字小文字は問わない)。"""
+    words = tok.info.strip().split(None, 1)
+    return bool(words) and words[0].lower() == "mermaid"
+
+
 def have_markdown_it() -> bool:
     """markdown-it-py を import できるか。見つかっても壊れている (依存が無いなど) ときは偽にして memo へ回す。"""
     try:
@@ -207,7 +235,7 @@ def _mark_line_numbers(tokens) -> None:
             elif first.type in ("paragraph_open", "heading_open") and not first.hidden:
                 # 緩いリストの段落と見出しは、要素の中の先頭に入れる
                 first.meta["xv_ln"] = start + 1
-            elif first.type in _CONTAINERS or first.type == "fence":
+            elif first.type in _CONTAINERS or (first.type == "fence" and not _is_mermaid(first)):
                 # 入れ子のリスト・引用は中で番号を付ける。コードは ``` の行に付けない
                 pass
             else:
@@ -252,7 +280,8 @@ def _render_numbered(md, tokens, env: dict) -> str:
             # ("-" だけの行や、コメントだけの行には付けない)
             lead = _lead(tokens, i, j)
             n = lead.map[0] + 1 if lead is not None and lead.map else tok.map[0] + 1
-            if n in env["xv_ln_used"] or (lead is not None and lead.type == "fence"):
+            if n in env["xv_ln_used"] or (
+                    lead is not None and lead.type == "fence" and not _is_mermaid(lead)):
                 # 中の要素が同じ番号を持つなら、div の直下には出さない。
                 # コードブロックの ``` の行には番号を付けない (引用の先頭のコードも)
                 parts.append('<div class="xv-ln-block">%s</div>\n' % inner)
@@ -262,21 +291,23 @@ def _render_numbered(md, tokens, env: dict) -> str:
     return "".join(parts)
 
 
-def markdown_to_html_body(text: str, *, line_numbers: bool = False) -> str:
+def markdown_to_html_parts(text: str, *, line_numbers: bool = False) -> tuple[str, bool]:
     """markdown-it-py で HTML の本文にする。無いときは ImportError (呼ぶ前に have_markdown_it() で確かめる)。
-    line_numbers が真なら、元の Markdown の行番号を各ブロックの左に入れる。"""
+    line_numbers が真なら、元の Markdown の行番号を各ブロックの左に入れる。
+    戻り値は (本文, Mermaid のブロックがあるか)。mermaid のコードブロックは <pre class="mermaid"> にする。"""
     from markdown_it import MarkdownIt
 
     md = MarkdownIt("commonmark", {"html": True, "linkify": False}).enable(["table", "strikethrough"])
-    if not line_numbers:
-        return md.render(text)
     default_fence = md.renderer.rules.get("fence") or md.renderer.fence
     default_code_block = md.renderer.rules.get("code_block") or md.renderer.code_block
 
     def fence(self, tokens, idx, options, env):
         tok = tokens[idx]
+        if _is_mermaid(tok):
+            env["xv_mermaid"] = True
+            return '<pre class="mermaid">%s</pre>\n' % html.escape(tok.content)
         out = default_fence(tokens, idx, options, env)
-        if tok.map:
+        if line_numbers and tok.map:
             # ``` の次の行からコードの行を数える
             new = _number_code(out, tok.content, tok.map[0] + 2)
             if new != out:
@@ -303,18 +334,28 @@ def markdown_to_html_body(text: str, *, line_numbers: bool = False) -> str:
         return s + _ln(n)
 
     md.add_render_rule("fence", fence)
-    md.add_render_rule("code_block", code_block)
-    for name in ("list_item_open", "paragraph_open", "heading_open"):
-        md.add_render_rule(name, with_ln)
     env: dict = {}
-    return _render_numbered(md, md.parse(text, env), env)
+    if line_numbers:
+        md.add_render_rule("code_block", code_block)
+        for name in ("list_item_open", "paragraph_open", "heading_open"):
+            md.add_render_rule(name, with_ln)
+        body = _render_numbered(md, md.parse(text, env), env)
+    else:
+        body = md.renderer.render(md.parse(text, env), md.options, env)
+    return body, bool(env.get("xv_mermaid"))
 
 
 # 他人のリポジトリやリモートの Markdown を file:// のページとして開くので、埋め込まれた HTML の
 # スクリプト・iframe・object・外部への通信・フォーム送信を CSP で禁じる。画像と埋め込みの style だけ許す。
+# script-src は、xviewer が head に置く Mermaid の 2 つの <script> だけを nonce で許す
+# (%s は nonce。文書の <script> には nonce が無いので止まる。Mermaid の無い文書でも同じ CSP にする)。
+# font-src は Mermaid の図がフォントを使うことがあるため。
 # frame-ancestors は <meta> の CSP では無視されるので入れない
-CSP = ("default-src 'none'; img-src * data: file:; style-src 'unsafe-inline'; "
-       "base-uri 'none'; form-action 'none'")
+CSP_TEMPLATE = ("default-src 'none'; script-src 'nonce-%s'; img-src * data: file:; "
+                "style-src 'unsafe-inline'; font-src data: file:; base-uri 'none'; form-action 'none'")
+
+# nonce に使える文字 (base64url)。CSP と属性値にそのまま入れるため、これだけにする
+_NONCE_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 # CSP では止められない <meta http-equiv="refresh"> と、相対リンクの基準を変える <base> は、
 # 開始の < だけを &lt; に置き換えて文字にする。
@@ -329,22 +370,48 @@ def sanitize_body(body: str) -> str:
     return _ACTIVE_START.sub("&lt;", body)
 
 
-def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, line_numbers: bool = False) -> str:
+def markdown_to_html(text: str, title: str, base_dir: Path | None = None, *, line_numbers: bool = False,
+                     mermaid_src: str | None = None, nonce: str | None = None) -> str:
+    """Markdown を 1 枚の HTML にする。mermaid_src は mermaid.js の場所 (None なら opener.mermaid_src())、
+    nonce は CSP と script に入れる値 (None なら毎回作る。テスト用)。"""
+    if nonce is None:
+        nonce = secrets.token_urlsafe(16)
+    elif not (isinstance(nonce, str) and _NONCE_RE.fullmatch(nonce)):
+        raise ValueError("nonce は base64url の文字だけにする: %r" % (nonce,))
     base = f'<base href="{html.escape(base_dir.as_uri().rstrip("/") + "/")}">' if base_dir else ""
     css = CSS + LN_CSS if line_numbers else CSS
     body_attr = ' class="xv-ln-on"' if line_numbers else ""
-    # charset、xviewer 自身の <base>、CSP の順に置く。<base> を CSP より前に置くので、
+    body, has_mermaid = markdown_to_html_parts(text, line_numbers=line_numbers)
+    script = ""
+    if has_mermaid:
+        src = mermaid_src if mermaid_src is not None else _default_mermaid_src()
+        nonce_attr = html.escape(nonce, quote=True)
+        # integrity と crossorigin は CDN のときだけ付ける (ローカルの file:// には付けない)
+        sri = ""
+        if src == MERMAID_CDN:
+            sri = f' integrity="{MERMAID_CDN_INTEGRITY}" crossorigin="anonymous"'
+        # 配色はブラウザの明暗 (prefers-color-scheme) に合わせる。表示した後に設定を変えても描き直さない
+        script = (
+            f'<script nonce="{nonce_attr}" src="{html.escape(src, quote=True)}"{sri}></script>'
+            f'<script nonce="{nonce_attr}">mermaid.initialize({{startOnLoad: true, '
+            'theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default"});</script>'
+        )
+    # charset、xviewer 自身の <base>、CSP、script の順に置く。<base> を CSP より前に置くので、
     # base-uri 'none' に拒否されない。文書の中の <base> は 2 つ目以降になり、仕様で無視される。
-    # CSP は文書の <meta> より前にあればよい (本文の <meta> は sanitize_body が文字にする)
+    # CSP は文書の <meta> より前にあればよい (本文の <meta> は sanitize_body が文字にする)。
+    # script は body の後ではなく head に置く。body の後に置くと、本文の閉じていないタグ
+    # (<script a= など) に属性として取り込まれ、nonce を取られる (cbtks/memo#79)。
+    # nonce で許すのは、ここで置く xviewer の script だけ。sanitize_body は body にだけ当て、head の script には当てない
     return (
         "<!doctype html>\n<html><head>"
         '<meta charset="utf-8">'
         f"{base}"
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP_TEMPLATE % nonce}">'
+        f"{script}"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html.escape(title)}</title><style>{css}</style></head>\n"
         f"<body{body_attr}>\n"
-        f"{sanitize_body(markdown_to_html_body(text, line_numbers=line_numbers))}\n</body></html>\n"
+        f"{sanitize_body(body)}\n</body></html>\n"
     )
 
 

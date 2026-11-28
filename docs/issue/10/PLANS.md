@@ -152,7 +152,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
   - `docs/issue/10/PLANS.md` をコミットする。メッセージは `issue #10 の対応計画を追加 (#10)`。
 - 完了条件: `git status` がクリーンで、`feature/issue10-mermaid` 上にいる。
 
-### S2. 修正: mermaid.js の場所 (config.py と opener.py)  [ ] 未着手
+### S2. 修正: mermaid.js の場所 (config.py と opener.py)  [x] 完了
 - 担当: general-purpose
 - 依存: S1
 - 対象: `xviewer/config.py`、`xviewer/opener.py`
@@ -170,7 +170,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
   - `make check` が通る。
   - `make test` が通る (既存のテストだけ)。
 
-### S3. 修正: Mermaid の描画と script (opener.py)  [ ] 未着手
+### S3. 修正: Mermaid の描画と script (opener.py)  [x] 完了
 - 担当: general-purpose
 - 依存: S2
 - 対象: `xviewer/opener.py`
@@ -327,6 +327,7 @@ memo のプレビューと同じく、Mermaid の図として描く。
 
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-28 S1: ブランチ feature/issue10-mermaid を作り、計画をコミットした
+- 2026-11-28 S2・S3: 同じ opener.py を順に直すので 1 つのサブエージェントにまとめて任せた。data_dir()、mermaid_src()、Mermaid の描画、nonce 付きの CSP と head の script、行番号の Mermaid の分岐を入れた。memo の例 (引用の先頭の Mermaid → [2]、段落の後の Mermaid → [1, 3]) と同じ番号になる。既存のテスト 3 件が古い期待 (script-src が無い、markdown_to_html_body、nonce が毎回違う) で落ちる → S4 で直す
 
 ## 改訂履歴
 

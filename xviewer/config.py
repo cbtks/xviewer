@@ -43,6 +43,16 @@ def cache_dir() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "xviewer"
 
 
+def data_dir() -> Path:
+    """利用者が置くデータ (mermaid.min.js など) の場所。cache_dir() と違い、消えてよいものではない。"""
+    base = os.environ.get("XVIEWER_DIR")
+    if base:
+        return Path(base) / "data"
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "xviewer"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "xviewer"
+
+
 @dataclass
 class Resource:
     """参照対象 1 件。type により使う項目が異なる。
