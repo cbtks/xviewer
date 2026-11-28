@@ -19,13 +19,17 @@ from tkinter import messagebox, simpledialog, ttk
 from . import __version__, backends, gitrepo, opener
 from .appearance import (APPEARANCE_LABELS, APPEARANCES, normalize_appearance, palette, resolve_dark,
                          system_prefers_dark)
-from .config import Config, Resource
+from .config import Config, Resource, normalize_markdown_html
 from .dialogs import ResourceDialog
 from .proc import BackendError, Interaction
 
 DUMMY = "\x1fdummy"
 APPEARANCE_POLL_MS = 2000  # 「システムに合わせる」のときに OS の明暗を見直す間隔
 KIND_LABEL = {"local": "ローカル", "ssh": "SSH"}
+# 「Markdown の HTML タグ」メニューの (ラベル, 値)。値は config.MARKDOWN_HTML_MODES と揃える
+MD_HTML_CHOICES = (("テキスト表示", "text"),
+                   ("安全なタグのみHTML表示", "safe"),
+                   ("全てのタグをHTML表示(危険)", "raw"))
 
 
 def _make_icon(master, kind: str) -> tk.PhotoImage:
@@ -177,6 +181,7 @@ class App:
                       ("folder", "file", "markdown", "branch", "repo", "remote", "special")}
         self.var_hidden = tk.BooleanVar(value=cfg.show_hidden)
         self.var_md_ln = tk.BooleanVar(value=cfg.markdown_line_numbers)
+        self.var_md_html = tk.StringVar(value=cfg.markdown_html)
         self.var_status = tk.StringVar(value="準備完了")
         self.var_location = tk.StringVar(value="")
         self.var_appearance = tk.StringVar(value=cfg.appearance)
@@ -206,6 +211,11 @@ class App:
         vm.add_command(label="再読み込み", command=self.refresh, accelerator="F5")
         vm.add_checkbutton(label="隠しファイルを表示", variable=self.var_hidden, command=self._toggle_hidden)
         vm.add_checkbutton(label="Markdown に行番号を付ける", variable=self.var_md_ln, command=self._toggle_md_line_numbers)
+        htm = tk.Menu(vm, tearoff=False)
+        for label, value in MD_HTML_CHOICES:
+            htm.add_radiobutton(label=label, value=value, variable=self.var_md_html,
+                                command=self._on_md_html)
+        vm.add_cascade(label="Markdown の HTML タグ", menu=htm)
         vm.add_separator()
         am = tk.Menu(vm, tearoff=False)
         for a in APPEARANCES:
@@ -222,7 +232,7 @@ class App:
         hm.add_command(label="xviewer について", command=lambda: messagebox.showinfo(
             "xviewer", f"xviewer {__version__}\nローカル / SSH / git リポジトリのファイルビューア", parent=self.root))
         m.add_cascade(label="ヘルプ", menu=hm)
-        self.menus += [fm, vm, am, sm, hm]
+        self.menus += [fm, vm, htm, am, sm, hm]
         self.root.config(menu=m)
 
         self.root.bind_all("<Control-n>", lambda e: self.add_resource())
@@ -769,12 +779,14 @@ class App:
         view = self.view
         memo = self.cfg.memo_command
         md_ln = self.cfg.markdown_line_numbers
+        md_html = self.cfg.markdown_html
         name = rel.rpartition("/")[2]
 
         def work():
             path = view.fetch(rel)
             base = view.local_dir(rel.rpartition("/")[0])
-            return opener.open_file(path, memo_command=memo, base_dir=base, md_line_numbers=md_ln)
+            return opener.open_file(path, memo_command=memo, base_dir=base, md_line_numbers=md_ln,
+                                    md_html=md_html)
 
         self._status(f"{name} を開いています...")
         self._async(work, lambda how: self._status(f"{name} を {how} で開きました"),
@@ -819,6 +831,11 @@ class App:
 
     def _toggle_md_line_numbers(self):
         self.cfg.markdown_line_numbers = self.var_md_ln.get()
+        self._schedule_save()
+
+    def _on_md_html(self):
+        # 確認のダイアログは出さない。次に開くファイルから反映される
+        self.cfg.markdown_html = normalize_markdown_html(self.var_md_html.get())
         self._schedule_save()
 
     def _toggle_hidden(self):

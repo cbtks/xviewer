@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from xviewer.config import Config, Resource, config_dir, data_dir
+from xviewer.config import Config, Resource, config_dir, data_dir, normalize_markdown_html
 
 
 def test_dir_from_env(isolated_dirs):
@@ -23,6 +23,7 @@ def test_roundtrip(isolated_dirs):
     cfg.memo_command = "memo --new {file}"
     cfg.appearance = "dark"
     cfg.markdown_line_numbers = False
+    cfg.markdown_html = "raw"
     cfg.save()
 
     cfg2 = Config().load()
@@ -34,6 +35,7 @@ def test_roundtrip(isolated_dirs):
     assert cfg2.memo_command == "memo --new {file}"
     assert cfg2.appearance == "dark"
     assert cfg2.markdown_line_numbers is False
+    assert cfg2.markdown_html == "raw"
 
 
 def test_unknown_appearance_falls_back_to_system(isolated_dirs):
@@ -113,3 +115,22 @@ def test_data_dir_windows(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))  # Windows では使わない
     assert data_dir() == tmp_path / "local" / "xviewer"
+
+
+@pytest.mark.parametrize("value", ["missing", "bogus", 1, None])
+def test_markdown_html_defaults_to_safe(isolated_dirs, value):
+    """項目が無いときと不正な値のときは "safe" になる。"""
+    import json
+
+    isolated_dirs.mkdir(parents=True, exist_ok=True)
+    data = {} if value == "missing" else {"markdown_html": value}
+    (isolated_dirs / "config.json").write_text(json.dumps(data), encoding="utf-8")
+    assert Config().load().markdown_html == "safe"
+    assert Config().markdown_html == "safe"
+
+
+def test_normalize_markdown_html():
+    for m in ("text", "safe", "raw"):
+        assert normalize_markdown_html(m) == m
+    for bad in (None, "", "bogus", "RAW", 1, True, ["raw"]):
+        assert normalize_markdown_html(bad) == "safe"

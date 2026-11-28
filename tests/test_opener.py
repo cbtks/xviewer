@@ -624,3 +624,156 @@ def test_mermaid_src_default_can_be_replaced(monkeypatch):
     monkeypatch.setattr(opener, "mermaid_src", lambda: "file:///x/m.js")
     doc = opener.markdown_to_html("```mermaid\nA\n```\n", "t.md", nonce="N")
     assert '<script nonce="N" src="file:///x/m.js"></script>' in doc
+
+
+# --- Markdown の HTML タグの扱い (#11) ---
+
+MODES = ("text", "safe", "raw")
+META_SRC = '<meta http-equiv="refresh" content="0;url=http://evil">\n'
+
+
+def _has_csp(out):
+    return "Content-Security-Policy" in out
+
+
+def test_raw_mode_keeps_tags():
+    # raw はタグとスクリプトがそのまま残り、CSP も nonce も無い。<meta> も置き換えない
+    pytest.importorskip("markdown_it")
+    src = "<b>x</b>\n\n<script>alert(1)</script>\n\n" + META_SRC
+    out = opener.markdown_to_html(src, "t.md", html_mode="raw")
+    body = _body(out)
+    assert "<b>x</b>" in body and "<script>alert(1)</script>" in body
+    assert '<meta http-equiv="refresh"' in body and "&lt;meta" not in body
+    assert not _has_csp(out) and "nonce" not in out
+
+
+def test_text_mode_escapes_html():
+    pytest.importorskip("markdown_it")
+    body = _body(opener.markdown_to_html("<b>x</b>\n\n<script>alert(1)</script>\n", "t.md", html_mode="text"))
+    assert "&lt;b&gt;x&lt;/b&gt;" in body and "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+    assert "<b>" not in body and "<script" not in body
+
+
+def test_text_mode_keeps_mermaid_script():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM + "\n<b>x</b>\n", "t.md", mermaid_src="file:///m.js", nonce="N",
+                                  html_mode="text")
+    assert '<pre class="mermaid">A --&gt; B\n</pre>' in out
+    assert '<script nonce="N" src="file:///m.js"></script>' in out
+    assert '<script nonce="N">if (window.mermaid) mermaid.initialize(' in out
+    assert "&lt;b&gt;x&lt;/b&gt;" in _body(out)
+
+
+def test_text_mode_has_csp_and_neutralizes_meta():
+    # A2: text にも safe と同じ CSP (nonce) があり、<meta> も置き換える
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM + "\n" + META_SRC, "t.md", nonce="N", html_mode="text")
+    assert "script-src 'nonce-N'" in _csp(out)
+    assert not re.search(r"<(meta|base)", _body(out), re.I)
+    assert "&lt;meta" in _body(out)
+
+
+def test_raw_has_no_csp_but_safe_and_text_have():
+    pytest.importorskip("markdown_it")
+    out = {m: opener.markdown_to_html(MM, "t.md", nonce="N", html_mode=m) for m in MODES}
+    assert not _has_csp(out["raw"]) and "nonce" not in out["raw"]
+    for m in ("safe", "text"):
+        assert _has_csp(out[m]) and out[m].count('nonce="N"') == 2
+
+
+def test_raw_head_order_without_csp():
+    # head の並びは CSP を除いて同じ
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", Path("/tmp/x"), html_mode="raw")
+    head = _head(out)
+    keys = ('<meta charset="utf-8">', "<base ", "<script src=", "<script>if (window.mermaid) mermaid.initialize",
+            "<title>")
+    pos = [head.index(k) for k in keys]
+    assert pos == sorted(pos) and len(set(pos)) == len(keys)
+
+
+def test_default_is_safe():
+    pytest.importorskip("markdown_it")
+    src = "<b>x</b>\n\n" + MM
+    default = opener.markdown_to_html(src, "t.md", nonce="N")
+    assert default == opener.markdown_to_html(src, "t.md", nonce="N", html_mode="safe")
+    assert _has_csp(default)
+
+
+@pytest.mark.parametrize("bad", [None, "bogus", True, ""])
+def test_invalid_html_mode_falls_back_to_safe(bad):
+    pytest.importorskip("markdown_it")
+    src = "<b>x</b>\n\n<script>alert(1)</script>\n\n" + MM
+    safe = opener.markdown_to_html(src, "t.md", nonce="N", html_mode="safe")
+    assert opener.markdown_to_html(src, "t.md", nonce="N", html_mode=bad) == safe
+
+
+@pytest.mark.parametrize("mode", ["text", "raw"])
+def test_line_numbers_text_and_raw(mode):
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html("a\n\n# H\n\n- x\n", "t.md", line_numbers=True, html_mode=mode)
+    assert numbers(_body(out)) == [1, 3, 5]
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_mermaid_script_in_head_in_every_mode(mode):
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", nonce="N", html_mode=mode)
+    assert "mermaid.initialize" in _head(out)
+    assert out.count("mermaid.initialize") == 1
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_no_script_after_head_in_every_mode(mode):
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM + "\n<script", "t.md", nonce="N", html_mode=mode)
+    after_head = out.split("</head>")[1]
+    assert "mermaid.initialize" not in after_head
+    assert "mermaid.min.js" not in after_head
+    assert "<script src=" not in after_head
+
+
+def test_raw_mermaid_script_has_no_nonce():
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html(MM, "t.md", mermaid_src="file:///m.js", nonce="N", html_mode="raw")
+    assert '<script src="file:///m.js"></script>' in out
+    assert "<script>if (window.mermaid) mermaid.initialize(" in out
+    assert "nonce" not in out
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("bad", ["", 'a"b', "a b", "a<b>", "a\nb"])
+def test_invalid_nonce_raises_in_every_mode(mode, bad):
+    pytest.importorskip("markdown_it")
+    with pytest.raises(ValueError):
+        opener.markdown_to_html(MM, "t.md", nonce=bad, html_mode=mode)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_markdown_javascript_link_is_not_href(mode):
+    pytest.importorskip("markdown_it")
+    out = opener.markdown_to_html("[x](javascript:alert(1))\n", "t.md", html_mode=mode)
+    assert 'href="javascript:' not in out.lower()
+
+
+def test_open_file_passes_md_html_raw(monkeypatch, tmp_path, isolated_dirs):
+    pytest.importorskip("markdown_it")
+    opened = []
+    monkeypatch.setattr(opener.webbrowser, "open", lambda url: opened.append(url) or True)
+    md = tmp_path / "r.md"
+    md.write_text("<b>hi</b>\n", encoding="utf-8")
+    assert opener.open_file(md, md_html="raw") == "ブラウザ"
+    if sys.platform != "win32":
+        doc = Path(opened[0][len("file://"):]).read_text(encoding="utf-8")
+        assert "<b>hi</b>" in doc and not _has_csp(doc)
+        # 既定 (safe) では CSP が付く
+        opener.open_file(md)
+        assert _has_csp(Path(opened[1][len("file://"):]).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("mode", [None, "TEXT", "bogus"])
+def test_parts_normalizes_html_mode(mode):
+    # markdown_to_html_parts も不明な値は safe (HTML を解釈する) として扱う
+    pytest.importorskip("markdown_it")
+    body, _ = opener.markdown_to_html_parts("<b>x</b>\n", html_mode=mode)
+    assert body == opener.markdown_to_html_parts("<b>x</b>\n", html_mode="safe")[0]

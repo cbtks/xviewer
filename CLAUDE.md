@@ -48,7 +48,7 @@ tests/                pytest
 - **GUI から呼ぶので、外部コマンドに端末で入力させない。** ssh は `BatchMode=yes`、git は `GIT_TERMINAL_PROMPT=0` (`gitrepo.git_env()`)。Windows では `proc.popen_kwargs()` でコンソール窓を出さない。
 - SSH は paramiko を優先する。paramiko が無いとき、`~/.ssh/config` に ProxyJump があるとき、`XVIEWER_SSH=openssh` のときは `SSHView` (ssh コマンド) を使う (`backends.ssh_view()`)。ホスト鍵は xviewer 専用の `known_hosts` (設定ディレクトリ) にだけ書く。パスワードはメモリ上にだけ持つ。
 - git は作業ツリーを作らない。キャッシュに `--bare --filter=blob:none` の clone を置く。ブランチの fetch はプロセスごとに 1 回で、F5 (`refresh`) で取り直す。
-- **Markdown の HTML で実行してよい script は、xviewer が head に置く nonce 付きのもの (mermaid.js と初期化) だけ。** CSP の `script-src` は nonce で絞っている。body の後に script を置かない (閉じていないタグに nonce を取られる。cbtks/memo#79)。
+- **Markdown の HTML で実行してよい script は、xviewer が head に置く nonce 付きのもの (mermaid.js と初期化) だけ。** CSP の `script-src` は nonce で絞っている。body の後に script を置かない (閉じていないタグに nonce を取られる。cbtks/memo#79)。CSP と `<meta` / `<base` の置き換えを外すのは `markdown_html` が `raw` のときだけ (`text` でも外さない)。
 - リモートのファイルはキャッシュ (`cache_dir()/files/...`) に元の名前で取り寄せてから開く。閲覧用で、書き戻しはしない。
 - 外部の Python パッケージは任意にとどめる。無いときの代わり (paramiko → ssh コマンド、markdown-it-py → Markdown を memo で開く) を残す。必須にするなら `README.md` と `requirements.txt` を揃える。
 - `Tk(className="xviewer")` で WM_CLASS を固定している。`make install` が入れる `.desktop` の `StartupWMClass=Xviewer` と対応していて、ドックへのピン止めに要る。変えるときは両方を揃える。
@@ -57,7 +57,7 @@ tests/                pytest
 
 ## 設定ファイル
 
-`config.json` (Linux は `~/.config/xviewer/`、Windows は `%APPDATA%\xviewer\`) の項目: `resources` (id、type = local / ssh / git、name、path、host、port、url)、`locations` (リソースの id → 最後のフォルダの `path`、git は `branch` も)、`show_hidden`、`markdown_line_numbers` (bool、既定 true。bool 以外は true)、`appearance` (`system` / `light` / `dark`。不明な値は `system`)、`memo_command` (`{file}` がパスに置き換わる。無ければ末尾に付ける)、`geometry`、`sash`。保存は一時ファイルに書いてから置き換える。項目を足すときは `Config.load()` / `save()` と `tests/test_config.py` を揃える。
+`config.json` (Linux は `~/.config/xviewer/`、Windows は `%APPDATA%\xviewer\`) の項目: `resources` (id、type = local / ssh / git、name、path、host、port、url)、`locations` (リソースの id → 最後のフォルダの `path`、git は `branch` も)、`show_hidden`、`markdown_line_numbers` (bool、既定 true。bool 以外は true)、`markdown_html` (`text` / `safe` / `raw`。既定 `safe`。不明な値は `safe`)、`appearance` (`system` / `light` / `dark`。不明な値は `system`)、`memo_command` (`{file}` がパスに置き換わる。無ければ末尾に付ける)、`geometry`、`sash`。保存は一時ファイルに書いてから置き換える。項目を足すときは `Config.load()` / `save()` と `tests/test_config.py` を揃える。
 
 ## コミットと push
 
