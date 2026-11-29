@@ -118,3 +118,7 @@ xviewer/gitrepo.py    git (URL の判定、ブランチ一覧、bare clone、ls-
 xviewer/opener.py     ファイルを開く (Markdown → HTML、Mermaid、memo、関連付けアプリ)
 xviewer/proc.py       外部コマンドの実行
 ```
+
+## ライセンス
+
+MIT License。詳細は [LICENSE](LICENSE) を参照。
