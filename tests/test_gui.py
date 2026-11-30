@@ -252,6 +252,43 @@ def test_git_reopens_when_switching_from_other_resource(root, tmp_path):
     app.quit()
 
 
+def test_git_branch_list_retried_after_failure(root, tmp_path, monkeypatch):
+    """ブランチ一覧の取得に失敗したあと、同じ git リソースの行を選び直すと取り直す。"""
+    from xviewer import app as appmod
+    from xviewer import gitrepo
+    from xviewer.app import App
+    from xviewer.proc import BackendError
+
+    w = _make_git_repo(tmp_path)
+    errors = []
+    monkeypatch.setattr(appmod.messagebox, "showerror", lambda *a, **kw: errors.append(a))
+    real_branches = gitrepo.Repo.branches
+    calls = []
+
+    def branches(self):
+        calls.append(1)
+        if len(calls) == 1:
+            raise BackendError("取得できません")
+        return real_branches(self)
+
+    monkeypatch.setattr(gitrepo.Repo, "branches", branches)
+    cfg = Config()
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(res)
+    app = App(root, cfg)
+    rt = app.res_tree
+    r, b = "r:" + res.id, f"b:{res.id}:main"
+
+    rt.selection_set(r)
+    assert _pump(root, lambda: errors, timeout=15)
+    assert not rt.exists(b)
+
+    rt.selection_set(r)  # 同じ行を選び直す (Tk 8.6 では選択が同じでも <<TreeviewSelect>> が出る)
+    assert _pump(root, lambda: rt.exists(b), timeout=15)
+    assert len(calls) == 2
+    app.quit()
+
+
 def test_failing_callback_does_not_stop_polling(root, monkeypatch):
     from xviewer import app as appmod
     from xviewer.app import App

@@ -511,8 +511,9 @@ class App:
             if not res:
                 return
             if res.type == "git":
-                if prev == rid:
-                    # Tk の ← キーとクリックは最後に選び直すので、同じリソースのままなら開閉も表示も触らない
+                if prev == rid and res.id in self._branches_loaded:
+                    # Tk の ← キーとクリックは最後に選び直すので、同じリソースのままなら開閉も表示も触らない。
+                    # ブランチ一覧の取得に失敗していたときは、選び直しで取り直す
                     return
                 self._clear_view(f"{res.display_name()}  —  ブランチを選んでください")
                 self.res_tree.item(iid, open=True)
