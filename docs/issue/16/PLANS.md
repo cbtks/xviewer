@@ -150,7 +150,7 @@ issue の案は F5 で取り直すものでしたが、利用者の判断 (U0) �
   - `make check` が通る。
   - `python3 -m pytest -q tests/test_gui.py` が通る (既存のテストはすべてそのまま通る)。
 
-### S3. テストの追加  [~] 実行中
+### S3. テストの追加  [x] 完了
 - 担当: general-purpose
 - 依存: S2
 - 対象: `tests/test_gui.py`
@@ -187,13 +187,13 @@ issue の案は F5 で取り直すものでしたが、利用者の判断 (U0) �
   - `python3 -m pytest -q tests/test_gui.py` が通る。
   - `_load_branches` の `ok` を「消して入れ直す」に一時的に戻すと、`adds_and_keeps_view` と `keeps_shown_deleted_branch` が落ちる。落ちることを確かめたら元に戻す。
 
-### S4. テスト全件  [ ] 未着手
+### S4. テスト全件  [x] 完了
 - 担当: メイン
 - 依存: S3
 - 作業: `make check && make test`
 - 完了条件: 全件が通る。失敗したら原因を調べ、該当のステップに戻る。
 
-### S5. 手動確認  [ ] 未着手
+### S5. 手動確認  [~] 実行中
 - 担当: メイン (確認は利用者)
 - 依存: S4
 - 作業: `make run` で次を確かめていただく。手順を示し、結果を受け取る。
@@ -260,6 +260,8 @@ issue の案は F5 で取り直すものでしたが、利用者の判断 (U0) �
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-12-01 S1: ブランチ feature/issue16-refresh-branches を作り、計画をコミットした
 - 2026-12-01 S2: _set_branches (差分での更新、表示中の消えたブランチは印を付けて末尾に残す)、refresh_branches、res_menu と _on_res_menu を足し、_load_branches の ok を差分更新にした。make check と tests/test_gui.py (21 passed) が通る
+- 2026-12-01 S3: tests/test_gui.py に 6 件と補助関数 _git / _git_app_on_branch を足した (_make_git_repo に sub= を追加)。27 passed。ok を消して入れ直す形に戻すと adds_and_keeps_view、removes_deleted、keeps_shown_deleted_branch の 3 件が落ちる。計画との差: App の res_tree は withdraw 中は高さが 1 で bbox が空になるため、test_res_menu_only_on_git_row は identify_row を差し替えて y と行を対応させた (計画作成時の「identify_row は withdraw でも使える」は単独の Treeview での確認だった)
+- 2026-12-01 S4: make check と make test が通った (199 passed)
 
 ## 改訂履歴
 

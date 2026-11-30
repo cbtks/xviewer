@@ -107,8 +107,11 @@ def test_git_branches_then_tree(root, tmp_path):
         root2.destroy()
 
 
-def _make_git_repo(tmp_path):
-    """一時ディレクトリに main に 1 コミットある git リポジトリを作り、そのパスを返す。git が無ければ skip する。"""
+def _make_git_repo(tmp_path, sub=False):
+    """一時ディレクトリに main に 1 コミットある git リポジトリを作り、そのパスを返す。git が無ければ skip する。
+
+    sub=True なら sub/a.txt もコミットに含める。
+    """
     import shutil
     import subprocess
 
@@ -119,6 +122,9 @@ def _make_git_repo(tmp_path):
     for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@e"], ["config", "user.name", "t"]):
         subprocess.run(["git", "-C", str(w), *args], check=True)
     (w / "m.py").write_text("print(1)\n")
+    if sub:
+        (w / "sub").mkdir()
+        (w / "sub" / "a.txt").write_text("a\n")
     subprocess.run(["git", "-C", str(w), "add", "."], check=True)
     subprocess.run(["git", "-C", str(w), "commit", "-q", "-m", "i"], check=True)
     return w
@@ -286,6 +292,202 @@ def test_git_branch_list_retried_after_failure(root, tmp_path, monkeypatch):
     rt.selection_set(r)  # 同じ行を選び直す (Tk 8.6 では選択が同じでも <<TreeviewSelect>> が出る)
     assert _pump(root, lambda: rt.exists(b), timeout=15)
     assert len(calls) == 2
+    app.quit()
+
+
+def _git(w, *args):
+    import subprocess
+
+    subprocess.run(["git", "-C", str(w), *args], check=True, capture_output=True)
+
+
+def _git_app_on_branch(root, w, branch, path=None):
+    """git リソースを追加した App を作り、記憶したブランチ branch を表示するところまで進める。"""
+    from xviewer.app import App
+
+    cfg = Config()
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(res)
+    cfg.location(res.id).branch = branch
+    if path:
+        cfg.location(res.id).path = path
+    app = App(root, cfg)
+    app.res_tree.selection_set("r:" + res.id)
+    assert _pump(
+        root,
+        lambda: app.res_tree.selection() == (f"b:{res.id}:{branch}",) and app.file_tree.get_children() != (),
+        timeout=15,
+    )
+    _settle(root)
+    return app, res
+
+
+def test_git_refresh_branches_adds_and_keeps_view(root, tmp_path):
+    """ブランチ一覧を取り直すと増えたブランチが入り、選択も右の表示も動かない。"""
+    w = _make_git_repo(tmp_path, sub=True)
+    app, res = _git_app_on_branch(root, w, "main", path="sub")
+    rt, ft = app.res_tree, app.file_tree
+    assert _pump(root, lambda: ft.selection() == ("d:sub",), timeout=15)
+    _settle(root)
+    gen = app._gen
+
+    _git(w, "branch", "dev")
+    app.refresh_branches(res)
+    assert _pump(root, lambda: rt.exists(f"b:{res.id}:dev"), timeout=15)
+    _settle(root)
+    assert rt.selection() == (f"b:{res.id}:main",)
+    assert ft.selection() == ("d:sub",)
+    assert app._gen == gen
+    app.quit()
+
+
+def test_git_refresh_branches_removes_deleted(root, tmp_path):
+    """リモートで消えたブランチ (表示中でないもの) は一覧から消える。"""
+    w = _make_git_repo(tmp_path)
+    _git(w, "branch", "dev")
+    app, res = _git_app_on_branch(root, w, "main")
+    rt = app.res_tree
+    dev = f"b:{res.id}:dev"
+    assert _pump(root, lambda: rt.exists(dev), timeout=15)
+
+    _git(w, "branch", "-D", "dev")
+    app.refresh_branches(res)
+    assert _pump(root, lambda: not rt.exists(dev), timeout=15)
+    _settle(root)
+    assert rt.exists(f"b:{res.id}:main")
+    assert rt.selection() == (f"b:{res.id}:main",)
+    assert app.cur_branch == "main"
+    assert app.file_tree.get_children() != ()
+    app.quit()
+
+
+def test_git_refresh_branches_keeps_shown_deleted_branch(root, tmp_path, monkeypatch):
+    """表示中のブランチがリモートで消えても、行と表示を残してステータスで知らせる。作り直すと元に戻る。"""
+    w = _make_git_repo(tmp_path)
+    _git(w, "branch", "dev")
+    app, res = _git_app_on_branch(root, w, "dev")
+    rt, ft = app.res_tree, app.file_tree
+    dev = f"b:{res.id}:dev"
+    errors = []
+    monkeypatch.setattr(app, "_show_error", lambda msg: errors.append(msg))
+
+    _git(w, "branch", "-D", "dev")
+    app.refresh_branches(res)
+    assert _pump(root, lambda: "リモートにありません" in rt.item(dev, "text"), timeout=15)
+    _settle(root)
+    assert rt.exists(dev)
+    assert rt.get_children("r:" + res.id)[-1] == dev
+    assert rt.selection() == (dev,)
+    assert app.cur_branch == "dev"
+    assert ft.get_children() != ()
+    assert not errors
+    assert app.cfg.location(res.id).branch == "dev"
+
+    _git(w, "branch", "dev")
+    app.refresh_branches(res)
+    assert _pump(root, lambda: rt.item(dev, "text") == " dev", timeout=15)
+    assert not errors
+    app.quit()
+
+
+def test_git_refresh_branches_after_switch(root, tmp_path):
+    """取り直している間にローカルへ移っても、一覧は更新され、表示はローカルのまま。"""
+    from xviewer.app import App
+
+    w = _make_git_repo(tmp_path)
+    loc = tmp_path / "loc"
+    loc.mkdir()
+    (loc / "here.txt").write_text("x")
+    cfg = Config()
+    local = Resource(type="local", name="l", path=str(loc))
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(local)
+    cfg.add(res)
+    cfg.location(res.id).branch = "main"
+    app = App(root, cfg)
+    rt, ft = app.res_tree, app.file_tree
+    rt.selection_set("r:" + res.id)
+    assert _pump(root, lambda: rt.selection() == (f"b:{res.id}:main",) and ft.get_children() != (), timeout=15)
+    _settle(root)
+
+    _git(w, "branch", "dev")
+    app.refresh_branches(res)
+    rt.selection_set("r:" + local.id)
+    assert _pump(root, lambda: rt.exists(f"b:{res.id}:dev"), timeout=15)
+    assert _pump(root, lambda: ft.exists("f:here.txt"), timeout=15)
+    _settle(root)
+    assert app.cur_res is local
+    assert ft.exists("f:here.txt")
+    app.quit()
+
+
+def test_res_menu_only_on_git_row(root, tmp_path, monkeypatch):
+    """右クリックのメニューは git リソースの行だけに出る。選択は動かない。"""
+    from types import SimpleNamespace
+
+    from xviewer.app import App
+
+    w = _make_git_repo(tmp_path)
+    loc = tmp_path / "loc"
+    loc.mkdir()
+    cfg = Config()
+    local = Resource(type="local", name="l", path=str(loc))
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(local)
+    cfg.add(res)
+    cfg.location(res.id).branch = "main"
+    app = App(root, cfg)
+    rt = app.res_tree
+    r, b, lr = "r:" + res.id, f"b:{res.id}:main", "r:" + local.id
+
+    rt.selection_set(r)
+    assert _pump(root, lambda: rt.selection() == (b,) and app.file_tree.get_children() != (), timeout=15)
+    _settle(root)
+    root.update()
+
+    popups = []
+    monkeypatch.setattr(app.res_menu, "tk_popup", lambda x, y: popups.append((x, y)))
+    refreshed = []
+    monkeypatch.setattr(app, "refresh_branches", lambda rs: refreshed.append(rs))
+
+    # withdraw 中は Treeview の高さが 1 で bbox が空になるので、y から行への対応を差し替える
+    rows = {100 + 20 * i: iid for i, iid in enumerate([lr, r, b])}
+    monkeypatch.setattr(rt, "identify_row", lambda y: rows.get(y, ""))
+
+    def click(iid):
+        y = next(k for k, v in rows.items() if v == iid)
+        app._on_res_menu(SimpleNamespace(x_root=10, y_root=20, y=y))
+
+    click(lr)
+    click(b)
+    app._on_res_menu(SimpleNamespace(x_root=10, y_root=20, y=0))  # 空き領域
+    assert popups == []
+    click(r)
+    assert popups == [(10, 20)]
+    assert rt.selection() == (b,)
+    app.res_menu.invoke(0)
+    assert refreshed == [res]
+    app.quit()
+
+
+def test_git_branch_list_without_view_f5(root, tmp_path):
+    """ブランチを選ぶ前の F5 は、これまでどおりブランチ一覧も取り直す。"""
+    from xviewer.app import App
+
+    w = _make_git_repo(tmp_path)
+    cfg = Config()
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(res)
+    app = App(root, cfg)
+    rt = app.res_tree
+    r = "r:" + res.id
+    rt.selection_set(r)
+    assert _pump(root, lambda: rt.exists(f"b:{res.id}:main"), timeout=15)
+    _settle(root)
+
+    _git(w, "branch", "dev")
+    app.refresh()
+    assert _pump(root, lambda: rt.exists(f"b:{res.id}:dev"), timeout=15)
     app.quit()
 
 
