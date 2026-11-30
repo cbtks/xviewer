@@ -164,6 +164,7 @@ class App:
         self.cur_res: Resource | None = None
         self.cur_branch = ""
         self._branches_loaded: set[str] = set()
+        self._res_sel_rid: str | None = None  # リソース一覧で直前に選んだ項目のリソース id。同じ git リソースへ戻ったときに開き直さないため
         self.dark = False
         self.palette = palette(False)
         self.menus: list[tk.Menu] = []  # 配色を当て直すメニュー (メニューバー、各カスケード、右クリック)
@@ -474,6 +475,7 @@ class App:
         t = self.res_tree
         t.delete(*t.get_children())
         self._branches_loaded.clear()
+        self._res_sel_rid = None
         for r in self.cfg.resources:
             iid = "r:" + r.id
             if r.type == "git":
@@ -501,11 +503,17 @@ class App:
         if not sel:
             return
         iid = sel[0]
+        rid = iid[2:].split(":", 1)[0]
+        prev = self._res_sel_rid
+        self._res_sel_rid = rid
         if iid.startswith("r:"):
             res = self.cfg.get(iid[2:])
             if not res:
                 return
             if res.type == "git":
+                if prev == rid:
+                    # Tk の ← キーとクリックは最後に選び直すので、同じリソースのままなら開閉も表示も触らない
+                    return
                 self._clear_view(f"{res.display_name()}  —  ブランチを選んでください")
                 self.res_tree.item(iid, open=True)
                 if res.id not in self._branches_loaded:

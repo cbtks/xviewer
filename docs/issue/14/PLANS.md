@@ -136,7 +136,7 @@ B にしたときの挙動の変化:
   - `docs/issue/14/PLANS.md` をコミットする。メッセージは `issue #14 の対応計画を追加 (#14)`。
 - 完了条件: `git status` がクリーンで、`fix/issue14-branch-list-close` 上にいる。
 
-### S2. 修正: app.py  [ ] 未着手
+### S2. 修正: app.py  [x] 完了
 - 担当: general-purpose
 - 依存: S1
 - 対象: `xviewer/app.py`
@@ -152,7 +152,7 @@ B にしたときの挙動の変化:
   - `make check` が通る。
   - `python3 -m pytest -q tests/test_gui.py` が通る (既存の `test_git_branches_then_tree` を含む)。
 
-### S3. テストの追加  [ ] 未着手
+### S3. テストの追加  [~] 実行中
 - 担当: general-purpose
 - 依存: S2
 - 対象: `tests/test_gui.py`
@@ -244,6 +244,7 @@ B にしたときの挙動の変化:
 
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-30 S1: ブランチ fix/issue14-branch-list-close を作り、計画をコミットした
+- 2026-11-30 S2: _on_res_select で直前の選択のリソース id (_res_sel_rid) と比べ、同じ git リソースの行なら何もしないようにした。make check と tests/test_gui.py (16 passed) が通る。Keynav left を 2 回呼ぶ再現で、1 回目に r: が選ばれ (_gen は変わらず描き直さない)、2 回目に閉じたままになることを確かめた
 
 ## 改訂履歴
 
