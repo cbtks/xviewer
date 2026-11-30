@@ -107,6 +107,188 @@ def test_git_branches_then_tree(root, tmp_path):
         root2.destroy()
 
 
+def _make_git_repo(tmp_path):
+    """一時ディレクトリに main に 1 コミットある git リポジトリを作り、そのパスを返す。git が無ければ skip する。"""
+    import shutil
+    import subprocess
+
+    if not shutil.which("git"):
+        pytest.skip("git がありません")
+    w = tmp_path / "repo"
+    w.mkdir()
+    for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@e"], ["config", "user.name", "t"]):
+        subprocess.run(["git", "-C", str(w), *args], check=True)
+    (w / "m.py").write_text("print(1)\n")
+    subprocess.run(["git", "-C", str(w), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(w), "commit", "-q", "-m", "i"], check=True)
+    return w
+
+
+def _settle(root):
+    """選び直しの <<TreeviewSelect>> が処理されるまで少し回す。"""
+    _pump(root, lambda: False, timeout=0.3)
+
+
+def _keynav(root, rt, key):
+    root.tk.call("ttk::treeview::Keynav", str(rt), key)
+    _settle(root)
+
+
+def test_git_branch_list_close_with_left(root, tmp_path):
+    """記憶したブランチがある git リソースで、← を押すと選択がリソースへ戻り、もう一度押すと閉じたままになる。"""
+    from xviewer.app import App
+
+    w = _make_git_repo(tmp_path)
+    cfg = Config()
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(res)
+    cfg.location(res.id).branch = "main"
+    app = App(root, cfg)
+    rt, ft = app.res_tree, app.file_tree
+    r, b = "r:" + res.id, f"b:{res.id}:main"
+
+    rt.selection_set(r)
+    assert _pump(root, lambda: rt.selection() == (b,) and ft.get_children() != (), timeout=15)
+
+    rt.focus(b)
+    _keynav(root, rt, "left")
+    assert rt.selection() == (r,)
+    assert rt.item(r, "open")
+    assert ft.get_children() != ()
+
+    _keynav(root, rt, "left")
+    assert not rt.item(r, "open")
+    assert rt.selection() == (r,)
+    app.quit()
+
+
+def test_git_branch_list_toggle_by_indicator_and_enter(root, tmp_path):
+    """開閉の印のクリックと Enter で、git リソースの一覧を閉じたり開いたりできる。"""
+    from xviewer.app import App
+
+    w = _make_git_repo(tmp_path)
+    cfg = Config()
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(res)
+    cfg.location(res.id).branch = "main"
+    app = App(root, cfg)
+    rt, ft = app.res_tree, app.file_tree
+    r, b = "r:" + res.id, f"b:{res.id}:main"
+
+    rt.selection_set(r)
+    assert _pump(root, lambda: rt.selection() == (b,) and ft.get_children() != (), timeout=15)
+
+    def click_indicator():
+        # 開閉の印のクリックと同じ順 (選んでから開閉)
+        root.tk.call("ttk::treeview::SelectOp", str(rt), r, "choose")
+        root.tk.call("ttk::treeview::Toggle", str(rt), r)
+        _settle(root)
+
+    click_indicator()
+    assert not rt.item(r, "open")
+    click_indicator()
+    assert rt.item(r, "open")
+
+    # Enter は開いている一覧を閉じ、閉じたままにする
+    rt.focus(r)
+    root.tk.call("ttk::treeview::ToggleFocus", str(rt))
+    _settle(root)
+    assert not rt.item(r, "open")
+    app.quit()
+
+
+def test_git_branch_list_close_before_branch_chosen(root, tmp_path):
+    """記憶したブランチが無い git リソースでも、← で閉じたままになる。"""
+    from xviewer.app import App
+
+    w = _make_git_repo(tmp_path)
+    cfg = Config()
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(res)
+    app = App(root, cfg)
+    rt = app.res_tree
+    r, b = "r:" + res.id, f"b:{res.id}:main"
+
+    rt.selection_set(r)
+    assert _pump(root, lambda: rt.exists(b), timeout=15)
+    _settle(root)
+    assert rt.item(r, "open")
+
+    rt.focus(r)
+    _keynav(root, rt, "left")
+    assert not rt.item(r, "open")
+    assert rt.selection() == (r,)
+    app.quit()
+
+
+def test_git_reopens_when_switching_from_other_resource(root, tmp_path):
+    """git の一覧を閉じてから別のリソースを選び、git へ戻ったときは開き直して記憶したブランチを選ぶ。"""
+    from xviewer.app import App
+
+    w = _make_git_repo(tmp_path)
+    loc = tmp_path / "loc"
+    loc.mkdir()
+    cfg = Config()
+    local = Resource(type="local", name="l", path=str(loc))
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(local)
+    cfg.add(res)
+    cfg.location(res.id).branch = "main"
+    app = App(root, cfg)
+    rt, ft = app.res_tree, app.file_tree
+    r, b = "r:" + res.id, f"b:{res.id}:main"
+
+    rt.selection_set(r)
+    assert _pump(root, lambda: rt.selection() == (b,) and ft.get_children() != (), timeout=15)
+    rt.focus(b)
+    _keynav(root, rt, "left")
+    _keynav(root, rt, "left")
+    assert not rt.item(r, "open")
+
+    rt.selection_set("r:" + local.id)
+    _settle(root)
+    rt.selection_set(r)
+    assert _pump(root, lambda: rt.item(r, "open") and rt.selection() == (b,), timeout=15)
+    app.quit()
+
+
+def test_git_branch_list_retried_after_failure(root, tmp_path, monkeypatch):
+    """ブランチ一覧の取得に失敗したあと、同じ git リソースの行を選び直すと取り直す。"""
+    from xviewer import app as appmod
+    from xviewer import gitrepo
+    from xviewer.app import App
+    from xviewer.proc import BackendError
+
+    w = _make_git_repo(tmp_path)
+    errors = []
+    monkeypatch.setattr(appmod.messagebox, "showerror", lambda *a, **kw: errors.append(a))
+    real_branches = gitrepo.Repo.branches
+    calls = []
+
+    def branches(self):
+        calls.append(1)
+        if len(calls) == 1:
+            raise BackendError("取得できません")
+        return real_branches(self)
+
+    monkeypatch.setattr(gitrepo.Repo, "branches", branches)
+    cfg = Config()
+    res = Resource(type="git", url=w.as_uri())
+    cfg.add(res)
+    app = App(root, cfg)
+    rt = app.res_tree
+    r, b = "r:" + res.id, f"b:{res.id}:main"
+
+    rt.selection_set(r)
+    assert _pump(root, lambda: errors, timeout=15)
+    assert not rt.exists(b)
+
+    rt.selection_set(r)  # 同じ行を選び直す (Tk 8.6 では選択が同じでも <<TreeviewSelect>> が出る)
+    assert _pump(root, lambda: rt.exists(b), timeout=15)
+    assert len(calls) == 2
+    app.quit()
+
+
 def test_failing_callback_does_not_stop_polling(root, monkeypatch):
     from xviewer import app as appmod
     from xviewer.app import App
