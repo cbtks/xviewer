@@ -199,7 +199,7 @@ B にしたときの挙動の変化:
 - 作業: `main` との差分をレビューする。指摘は修正するか、採らない理由を進捗ログに記録する。
 - 完了条件: 対応していない指摘が無い。修正したときは S4 をやり直して全件が通る。
 
-### S7. ドキュメント  [~] 実行中
+### S7. ドキュメント  [x] 完了
 - 担当: general-purpose
 - 依存: S6
 - 対象: `README.md`
@@ -249,6 +249,7 @@ B にしたときの挙動の変化:
 - 2026-11-30 S4: make check と make test が通った (192 passed)
 - 2026-11-30 S5: 利用者が make run で確認。開いて記憶したブランチへ進む、← で git リソースの行へ移りもう一度で閉じる、開閉の印と Enter / Space で開閉、別のリソースから戻ると開く、「編集」ボタンで OK を押したあとも今まで通り開く、のすべて問題なし
 - 2026-11-30 S6: /code-review (medium) の指摘 4 件 (すべて nit)。(1) ブランチ一覧の取得に失敗したあと同じ行を選んでも取り直さない → 直した。早く戻るのを _branches_loaded にあるときだけにし、test_git_branch_list_retried_after_failure を追加 (直す前は落ちる)。(2) 選択が空になると _res_sel_rid が残る → 採らない。selectmode=browse で利用者は選択を空にできず (Tk の toggle も BrowseTo)、一覧の作り直しでは None に戻る。(3) _settle が固定時間の待ち → 採らない。_pump は root.update() を呼ぶので、キューの <<TreeviewSelect>> は時間に依らず処理される。(4) _make_git_repo と既存テストの重複 → 採らない。既存テストは src/m.py の別の構成で、書き換えは範囲外。make check と make test が通った (193 passed)
+- 2026-11-30 S7: README の git リポジトリの説明に、ブランチ一覧の閉じ方と開き方を書き足した (担当はメインで行った。2 行の追記のため)。CLAUDE.md は変更なし
 
 ## 改訂履歴
 
