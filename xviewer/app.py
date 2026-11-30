@@ -164,6 +164,7 @@ class App:
         self.cur_res: Resource | None = None
         self.cur_branch = ""
         self._branches_loaded: set[str] = set()
+        self._branch_seq: dict[str, int] = {}  # リソースごとのブランチ一覧の取得の通し番号。古い結果で上書きしないため
         self._res_sel_rid: str | None = None  # リソース一覧で直前に選んだ項目のリソース id。同じ git リソースへ戻ったときに開き直さないため
         self.dark = False
         self.palette = palette(False)
@@ -547,11 +548,12 @@ class App:
     def _load_branches(self, res: Resource, restore: bool):
         repo = gitrepo.Repo(res.url)
         self._branches_loaded.add(res.id)
+        seq = self._branch_seq[res.id] = self._branch_seq.get(res.id, 0) + 1
 
         def ok(branches):
             iid = "r:" + res.id
-            if not self.res_tree.exists(iid):
-                return
+            if seq != self._branch_seq.get(res.id) or not self.res_tree.exists(iid):
+                return  # あとから始めた取得がある (古い一覧で上書きしない)
             keep = self._set_branches(res, branches)
             self.res_tree.item(iid, open=True)
             self._status(f"{res.display_name()}: ブランチ {len(branches)} 件")
@@ -561,7 +563,14 @@ class App:
                 self._select_remembered_branch(res)
 
         def err(msg):
-            self._branches_loaded.discard(res.id)
+            if seq != self._branch_seq.get(res.id):
+                return
+            iid = "r:" + res.id
+            if not (self.res_tree.exists(iid)
+                    and any(c.startswith("b:") for c in self.res_tree.get_children(iid))):
+                # 一覧がまだ無いときだけ未読み込みに戻す (選び直しで取り直す)。
+                # 取り直しに失敗しただけなら前の一覧を残し、選び直しで表示を消さない
+                self._branches_loaded.discard(res.id)
             self._show_error(f"ブランチ一覧を取得できません: {res.url}\n\n{msg}")
 
         self._async(repo.branches, ok, err)

@@ -421,6 +421,62 @@ def test_git_refresh_branches_after_switch(root, tmp_path):
     app.quit()
 
 
+def test_git_refresh_branches_failure_keeps_view(root, tmp_path, monkeypatch):
+    """取り直しに失敗しても、前の一覧は残り、同じ行を選び直しても表示を消さない。"""
+    from xviewer import gitrepo
+    from xviewer.proc import BackendError
+
+    w = _make_git_repo(tmp_path)
+    app, res = _git_app_on_branch(root, w, "main")
+    rt, ft = app.res_tree, app.file_tree
+    r, b = "r:" + res.id, f"b:{res.id}:main"
+    errors = []
+    monkeypatch.setattr(app, "_show_error", lambda msg: errors.append(msg))
+
+    def fail(self):
+        raise BackendError("取得できません")
+
+    monkeypatch.setattr(gitrepo.Repo, "branches", fail)
+    app.refresh_branches(res)
+    assert _pump(root, lambda: errors, timeout=15)
+    assert rt.exists(b) and res.id in app._branches_loaded
+    gen = app._gen
+    rt.selection_set(r)
+    _settle(root)
+    assert app._gen == gen and app.cur_branch == "main" and ft.get_children() != ()
+    app.quit()
+
+
+def test_git_refresh_branches_ignores_stale_result(root, tmp_path, monkeypatch):
+    """先に始めた取得が後から終わっても、新しい一覧を上書きしない。"""
+    import threading
+
+    from xviewer import gitrepo
+
+    w = _make_git_repo(tmp_path)
+    app, res = _git_app_on_branch(root, w, "main")
+    rt = app.res_tree
+    release = threading.Event()
+    results = iter([("slow", ["main"]), ("fast", ["main", "dev"])])
+
+    def branches(self):
+        kind, names = next(results)
+        if kind == "slow":
+            release.wait(5)
+        return names
+
+    monkeypatch.setattr(gitrepo.Repo, "branches", branches)
+    app.refresh_branches(res)  # 古い一覧 (main だけ) を遅れて返す
+    _settle(root)
+    app.refresh_branches(res)
+    assert _pump(root, lambda: rt.exists(f"b:{res.id}:dev"), timeout=15)
+    release.set()
+    assert _pump(root, lambda: app._busy == 0, timeout=15)
+    root.update()
+    assert rt.exists(f"b:{res.id}:dev")
+    app.quit()
+
+
 def test_res_menu_only_on_git_row(root, tmp_path, monkeypatch):
     """右クリックのメニューは git リソースの行だけに出る。選択は動かない。"""
     from types import SimpleNamespace
