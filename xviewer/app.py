@@ -262,6 +262,7 @@ class App:
         self.res_tree.bind("<<TreeviewSelect>>", self._on_res_select)
         self.res_tree.bind("<<TreeviewOpen>>", self._on_res_open)
         self.res_tree.bind("<Double-1>", self._on_res_double)
+        self.res_tree.bind("<Button-3>", self._on_res_menu)
         self.paned.add(left, weight=1)
 
         # ---- 右: ファイル ----
@@ -283,6 +284,9 @@ class App:
         self.file_menu.add_command(label="開く", command=self._open_selected)
         self.file_menu.add_command(label="パスをコピー", command=self._copy_path)
         self.menus.append(self.file_menu)
+        self.res_menu = tk.Menu(self.root, tearoff=False)
+        self.res_menu.add_command(label="ブランチ一覧を更新")
+        self.menus.append(self.res_menu)
         self._color_menus()
 
         status = ttk.Label(self.root, textvariable=self.var_status, anchor="w", relief="sunken", padding=(4, 1))
@@ -548,11 +552,11 @@ class App:
             iid = "r:" + res.id
             if not self.res_tree.exists(iid):
                 return
-            self.res_tree.delete(*self.res_tree.get_children(iid))
-            for b in branches:
-                self.res_tree.insert(iid, "end", iid=f"b:{res.id}:{b}", text=" " + b, image=self.icons["branch"])
+            keep = self._set_branches(res, branches)
             self.res_tree.item(iid, open=True)
             self._status(f"{res.display_name()}: ブランチ {len(branches)} 件")
+            if keep:
+                self._status(f"ブランチ {keep} はリモートにありません (表示は前回の内容です)", error=True)
             if restore:
                 self._select_remembered_branch(res)
 
@@ -561,6 +565,61 @@ class App:
             self._show_error(f"ブランチ一覧を取得できません: {res.url}\n\n{msg}")
 
         self._async(repo.branches, ok, err)
+
+    def _set_branches(self, res: Resource, branches: list[str]) -> str | None:
+        """git リソースのブランチの行を差分で更新する。
+
+        子を全部消して入れ直すと、選択中のブランチの行も消えて選択が外れ、<<TreeviewSelect>> が
+        余計に起きる。同じ名前の行は残し、増えた行を入れ、消えた行だけ消し、move で並びを揃える
+        (insert / move は選択も <<TreeviewSelect>> も動かさない)。
+        表示中のブランチがリモートから消えていたときは、選択を外さないために行を
+        「(リモートにありません)」を付けて末尾に残し、そのブランチ名を返す。無ければ None。
+        """
+        t = self.res_tree
+        iid = "r:" + res.id
+        if not t.exists(iid):
+            return None
+        keep = None
+        if self.cur_res and self.cur_res.id == res.id and self.cur_branch and self.cur_branch not in branches:
+            keep = self.cur_branch
+        keep_iid = f"b:{res.id}:{keep}" if keep else None
+        wanted = {f"b:{res.id}:{b}" for b in branches}
+        for child in t.get_children(iid):
+            if child not in wanted and child != keep_iid:
+                t.delete(child)  # 読み込み前のダミーもここで消える
+        for i, b in enumerate(branches):
+            b_iid = f"b:{res.id}:{b}"
+            if t.exists(b_iid):
+                t.move(b_iid, iid, i)
+                t.item(b_iid, text=" " + b, image=self.icons["branch"])  # 「リモートにありません」からの復活
+            else:
+                t.insert(iid, i, iid=b_iid, text=" " + b, image=self.icons["branch"])
+        if keep:
+            text = f" {keep} (リモートにありません)"
+            if t.exists(keep_iid):
+                t.move(keep_iid, iid, "end")
+                t.item(keep_iid, text=text, image=self.icons["branch"])
+            else:
+                t.insert(iid, "end", iid=keep_iid, text=text, image=self.icons["branch"])
+        return keep
+
+    def refresh_branches(self, res: Resource):
+        """ブランチ一覧だけを取り直す (右クリックのメニュー)。右の表示には触れない。"""
+        if res.type != "git":
+            return
+        self._status(f"{res.display_name()}: ブランチ一覧を取得しています...")
+        self._load_branches(res, restore=False)
+
+    def _on_res_menu(self, event):
+        """git リソースの行の右クリック。選択は移さない (右の表示を切り替えないため)。"""
+        iid = self.res_tree.identify_row(event.y)
+        if not iid.startswith("r:"):
+            return
+        res = self.cfg.get(iid[2:])
+        if not res or res.type != "git":
+            return
+        self.res_menu.entryconfigure(0, command=lambda: self.refresh_branches(res))
+        self.res_menu.tk_popup(event.x_root, event.y_root)
 
     def _select_remembered_branch(self, res: Resource):
         b = self.cfg.location(res.id).branch
