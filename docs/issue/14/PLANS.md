@@ -152,7 +152,7 @@ B にしたときの挙動の変化:
   - `make check` が通る。
   - `python3 -m pytest -q tests/test_gui.py` が通る (既存の `test_git_branches_then_tree` を含む)。
 
-### S3. テストの追加  [~] 実行中
+### S3. テストの追加  [x] 完了
 - 担当: general-purpose
 - 依存: S2
 - 対象: `tests/test_gui.py`
@@ -176,13 +176,13 @@ B にしたときの挙動の変化:
   - 各操作のあとは `_pump()` で、`<<TreeviewSelect>>` が処理されるまで Tk を回す。
 - 完了条件: `python3 -m pytest -q tests/test_gui.py` が通る。S2 の修正を一時的に戻すと、追加したテストのうち最初の 3 つが落ちる (落ちることを確かめたら元に戻す)。
 
-### S4. テスト全件  [ ] 未着手
+### S4. テスト全件  [x] 完了
 - 担当: メイン
 - 依存: S3
 - 作業: `make check && make test`
 - 完了条件: 全件が通る。失敗したら原因を調べ、該当のステップに戻る。
 
-### S5. 手動確認  [ ] 未着手
+### S5. 手動確認  [~] 実行中
 - 担当: メイン (確認は利用者)
 - 依存: S4
 - 作業: `make run` で次を確かめていただく。手順を示して結果を受け取る。
@@ -245,6 +245,8 @@ B にしたときの挙動の変化:
 <!-- plans-exec が追記する。YYYY-MM-DD S<番号>: <結果・判明したこと> -->
 - 2026-11-30 S1: ブランチ fix/issue14-branch-list-close を作り、計画をコミットした
 - 2026-11-30 S2: _on_res_select で直前の選択のリソース id (_res_sel_rid) と比べ、同じ git リソースの行なら何もしないようにした。make check と tests/test_gui.py (16 passed) が通る。Keynav left を 2 回呼ぶ再現で、1 回目に r: が選ばれ (_gen は変わらず描き直さない)、2 回目に閉じたままになることを確かめた
+- 2026-11-30 S3: tests/test_gui.py に 4 件 (← で閉じる、開閉の印と Enter、ブランチを選ぶ前、別のリソースから戻ると開く) と補助関数 _make_git_repo / _settle / _keynav を足した。20 passed。修正を戻すと 4 件とも落ちる (4 件目も途中で ← 2 回で閉じる手順を含むため。計画では 3 件と見込んでいた)
+- 2026-11-30 S4: make check と make test が通った (192 passed)
 
 ## 改訂履歴
 
