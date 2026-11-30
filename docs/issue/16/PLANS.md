@@ -193,7 +193,7 @@ issue の案は F5 で取り直すものでしたが、利用者の判断 (U0) �
 - 作業: `make check && make test`
 - 完了条件: 全件が通る。失敗したら原因を調べ、該当のステップに戻る。
 
-### S5. 手動確認  [~] 実行中
+### S5. 手動確認  [x] 完了
 - 担当: メイン (確認は利用者)
 - 依存: S4
 - 作業: `make run` で次を確かめていただく。手順を示し、結果を受け取る。
@@ -205,7 +205,7 @@ issue の案は F5 で取り直すものでしたが、利用者の判断 (U0) �
 - ⏸ 利用者確認: 実際の画面で操作した結果。
 - 完了条件: 確認の結果を進捗ログに記録した。
 
-### S6. レビュー  [ ] 未着手
+### S6. レビュー  [~] 実行中
 - 担当: メイン (`/code-review`)
 - 依存: S5
 - 作業: `main` との差分をレビューする。指摘は直すか、採らない理由を進捗ログに記録する。
@@ -262,6 +262,8 @@ issue の案は F5 で取り直すものでしたが、利用者の判断 (U0) �
 - 2026-12-01 S2: _set_branches (差分での更新、表示中の消えたブランチは印を付けて末尾に残す)、refresh_branches、res_menu と _on_res_menu を足し、_load_branches の ok を差分更新にした。make check と tests/test_gui.py (21 passed) が通る
 - 2026-12-01 S3: tests/test_gui.py に 6 件と補助関数 _git / _git_app_on_branch を足した (_make_git_repo に sub= を追加)。27 passed。ok を消して入れ直す形に戻すと adds_and_keeps_view、removes_deleted、keeps_shown_deleted_branch の 3 件が落ちる。計画との差: App の res_tree は withdraw 中は高さが 1 で bbox が空になるため、test_res_menu_only_on_git_row は identify_row を差し替えて y と行を対応させた (計画作成時の「identify_row は withdraw でも使える」は単独の Treeview での確認だった)
 - 2026-12-01 S4: make check と make test が通った (199 passed)
+- 2026-12-01 S5 (途中): 1 と 2 は問題なし。3 は利用者が feat を表示したまま消したため、U1 の扱いで「(リモートにありません)」の行が残り、更新しても消えなかった (表示中は残す仕様。config の locations に branch=feat が残っていることで表示中だったと確かめた)。別のブランチへ移ったときに消すかを尋ね、利用者は今のままでよいと判断した
+- 2026-12-01 S5: 表示していないブランチで 3 をやり直し、消えたブランチが一覧から消えることを確かめた (印の付いていた feat の行もこの更新で消えた)。4 は 3 の 1 回目で確認済み。5 のダークの外観でのメニューの色も問題なし
 
 ## 改訂履歴
 
